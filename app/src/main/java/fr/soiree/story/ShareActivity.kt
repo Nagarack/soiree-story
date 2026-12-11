@@ -114,7 +114,7 @@ abstract class ShareActivity : Activity() {
     private fun currentKey(): String = imageTheme() + "|" + style() + "|" + polKey().hashCode() + "|" + model() + "|" + cf().hashCode()
     protected fun polKey(): String = prefs.getString("pol_key", "")?.trim().orEmpty()
     private fun model(): String = prefs.getString("pol_model", "flux")?.trim().orEmpty().ifBlank { "flux" }
-    private fun cf() = ImageGen.Cf(
+    protected fun cf() = ImageGen.Cf(
         prefs.getString("cf_account", "")?.trim().orEmpty(),
         prefs.getString("cf_token", "")?.trim().orEmpty(),
     )

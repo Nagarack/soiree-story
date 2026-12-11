@@ -59,6 +59,7 @@ class MainActivity : ShareActivity() {
             val uri = android.net.Uri.parse("https://www.google.com/maps/search/?api=1&query=" + java.net.URLEncoder.encode(q, "UTF-8"))
             try { startActivity(Intent(Intent.ACTION_VIEW, uri)) } catch (e: Exception) { toast("Impossible d'ouvrir Maps") }
         }
+        findViewById<Button>(R.id.btnVoice).setOnClickListener { startVoice() }
         tvDate.setOnClickListener { pickDate() }
         tvTime.setOnClickListener { pickTime() }
         btnAddAgenda.setOnClickListener { saveToAgenda() }
@@ -97,6 +98,73 @@ class MainActivity : ShareActivity() {
         findViewById<TextView>(R.id.tvHeader).text = "Modifier la soirée"
         findViewById<TextView>(R.id.tvSub).text = "Enregistrée dans ton agenda"
         btnAddAgenda.text = "📌  Mettre à jour dans l'agenda"
+    }
+
+    // ------------------------------------------------------------------
+    //  Dictée vocale -> l'IA remplit les champs
+    // ------------------------------------------------------------------
+
+    private val reqVoice = 42
+
+    private fun startVoice() {
+        val i = Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, "fr-FR")
+            putExtra(android.speech.RecognizerIntent.EXTRA_PROMPT, "Décris ta soirée : thème, date, heure, lieu, détails…")
+            putExtra(android.speech.RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 2500L)
+        }
+        try {
+            @Suppress("DEPRECATION")
+            startActivityForResult(i, reqVoice)
+        } catch (e: Exception) {
+            toast("Dictée indisponible : installe ou mets à jour l'appli Google")
+        }
+    }
+
+    @Deprecated("Activity API")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        @Suppress("DEPRECATION")
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != reqVoice || resultCode != RESULT_OK) return
+        val text = data?.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.trim()
+        if (text.isNullOrEmpty()) { toast("Je n'ai rien entendu, réessaie"); return }
+        val tv = findViewById<TextView>(R.id.tvVoice)
+        val btn = findViewById<Button>(R.id.btnVoice)
+        tv.text = "« $text »\nL'IA remplit les champs…"
+        btn.isEnabled = false
+        val key = polKey(); val cfg = cf()
+        kotlin.concurrent.thread {
+            val f = VoiceParser.parse(text, key, cfg)
+            main.post {
+                btn.isEnabled = true
+                applyVoice(f)
+                tv.text = "« $text »\n" + if (f.viaAi) "Champs remplis ✔ Vérifie-les, puis « Générer l'image »." else "IA indisponible : j'ai rempli ce que j'ai pu, complète le reste."
+            }
+        }
+    }
+
+    private fun applyVoice(f: VoiceParser.Fields) {
+        f.theme?.let { etTheme.setText(it) }
+        f.title?.let { etTitle.setText(it) }
+        f.place?.let { p -> (etPlace as? android.widget.AutoCompleteTextView)?.setText(p, false) ?: etPlace.setText(p) }
+        f.details?.let { etDetails.setText(it) }
+        f.dateMillis?.let {
+            val d = Calendar.getInstance().apply { timeInMillis = it }
+            cal.set(Calendar.YEAR, d.get(Calendar.YEAR)); cal.set(Calendar.MONTH, d.get(Calendar.MONTH)); cal.set(Calendar.DAY_OF_MONTH, d.get(Calendar.DAY_OF_MONTH))
+            dateSet = true
+            tvDate.text = Fmt.longDate(cal.timeInMillis)
+        }
+        f.hour?.let { h ->
+            cal.set(Calendar.HOUR_OF_DAY, h); cal.set(Calendar.MINUTE, f.minute ?: 0)
+            cal.set(Calendar.SECOND, 0); cal.set(Calendar.MILLISECOND, 0)
+            timeSet = true
+            tvTime.text = Fmt.hour(cal.timeInMillis)
+        }
+        val missing = mutableListOf<String>()
+        if (!dateSet) missing += "la date"
+        if (!timeSet) missing += "l'heure"
+        if (etPlace.text.isBlank()) missing += "le lieu"
+        if (missing.isNotEmpty()) toast("Il manque encore " + missing.joinToString(", "))
     }
 
     // ------------------------------------------------------------------

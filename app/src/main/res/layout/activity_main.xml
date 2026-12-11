@@ -63,6 +63,23 @@
             android:textColor="@color/muted"
             android:textSize="15sp" />
 
+        <Button
+            android:id="@+id/btnVoice"
+            style="@style/BtnPrimary"
+            android:layout_height="64dp"
+            android:text="🎤  Dicter ma soirée" />
+
+        <TextView
+            android:id="@+id/tvVoice"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:layout_marginBottom="18dp"
+            android:gravity="center"
+            android:text="Ex : « Soirée pirates samedi 20 décembre à 21 h au V and B de Plan-de-Campagne, dress code pirate, entrée gratuite »"
+            android:textColor="@color/muted"
+            android:textSize="13sp" />
+
         <TextView style="@style/Label" android:text="Thème de la soirée *" />
         <EditText
             android:id="@+id/etTheme"

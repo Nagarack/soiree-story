@@ -173,6 +173,13 @@ object ImageGen {
         }
     }
 
+    /** Pose une question à l'IA texte : Cloudflare, puis Pollinations (avec clé), puis Pollinations gratuit. */
+    fun askText(system: String, user: String, key: String, cf: Cf?): String? {
+        if (cf != null && cf.ok) try { askCloudflare(system, user, cf)?.let { return it } } catch (e: Exception) {}
+        if (key.isNotBlank()) try { askLlm(system, user, key)?.let { return it } } catch (e: Exception) {}
+        return try { askLlm(system, user, "") } catch (e: Exception) { null }
+    }
+
     private fun askLlm(system: String, user: String, key: String): String? {
         val endpoint = if (key.isNotBlank()) "https://gen.pollinations.ai/v1/chat/completions"
         else "https://text.pollinations.ai/openai"
