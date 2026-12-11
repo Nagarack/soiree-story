@@ -124,11 +124,41 @@
         </LinearLayout>
 
         <TextView style="@style/Label" android:text="Lieu *" />
-        <EditText
-            android:id="@+id/etPlace"
-            style="@style/Field"
-            android:hint="Ex : Le Bar du Port, Marseille"
-            android:inputType="textCapWords|textPostalAddress" />
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal">
+
+            <AutoCompleteTextView
+                android:id="@+id/etPlace"
+                style="@style/Field"
+                android:layout_width="0dp"
+                android:layout_weight="1"
+                android:completionThreshold="3"
+                android:dropDownVerticalOffset="4dp"
+                android:hint="Tape un nom ou une adresse…"
+                android:inputType="textCapWords|textPostalAddress"
+                android:popupBackground="@color/card" />
+
+            <Button
+                android:id="@+id/btnMap"
+                android:layout_width="52dp"
+                android:layout_height="52dp"
+                android:layout_marginStart="8dp"
+                android:background="@drawable/btn_secondary"
+                android:stateListAnimator="@null"
+                android:text="🗺"
+                android:textSize="20sp" />
+        </LinearLayout>
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="-8dp"
+            android:layout_marginBottom="14dp"
+            android:text="Suggestions dès 3 lettres · 🗺 pour vérifier sur Google Maps"
+            android:textColor="@color/muted"
+            android:textSize="12sp" />
 
         <TextView style="@style/Label" android:text="Détails (optionnel)" />
         <EditText

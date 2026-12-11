@@ -49,6 +49,16 @@ class MainActivity : ShareActivity() {
         etDetails = findViewById(R.id.etDetails)
         btnAddAgenda = findViewById(R.id.btnAddAgenda)
 
+        (etPlace as android.widget.AutoCompleteTextView).apply {
+            setAdapter(PlaceAdapter(this@MainActivity))
+            threshold = 3
+        }
+        findViewById<Button>(R.id.btnMap).setOnClickListener {
+            val q = etPlace.text.toString().trim()
+            if (q.isEmpty()) { toast("Tape d'abord un lieu"); return@setOnClickListener }
+            val uri = android.net.Uri.parse("https://www.google.com/maps/search/?api=1&query=" + java.net.URLEncoder.encode(q, "UTF-8"))
+            try { startActivity(Intent(Intent.ACTION_VIEW, uri)) } catch (e: Exception) { toast("Impossible d'ouvrir Maps") }
+        }
         tvDate.setOnClickListener { pickDate() }
         tvTime.setOnClickListener { pickTime() }
         btnAddAgenda.setOnClickListener { saveToAgenda() }

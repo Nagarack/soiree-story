@@ -155,8 +155,10 @@ abstract class ShareActivity : Activity() {
                 if (poster == null) { tvStatus.text = "Erreur de mise en page"; return@post }
                 ivPreview.setImageBitmap(poster)
                 actions.visibility = View.VISIBLE
+                val err = lastError
                 tvStatus.text = when {
-                    background == null -> "Image IA indisponible : ${lastError ?: "erreur"}. Fond graphique utilisé. Réessaie avec « Générer »."
+                    err != null && err.startsWith("FREE:") -> "Style : $lastStyle. Image en basse définition : ${err.removePrefix("FREE:")}."
+                    background == null -> "Image IA indisponible : ${(err ?: "erreur").substringAfter("] ")}. Fond graphique utilisé. Réessaie avec « Générer »."
                     polKey().isEmpty() -> "Style : $lastStyle. Image en basse définition (mode gratuit sans clé). Ajoute ta clé Pollinations dans ⚙ pour la HD."
                     else -> "Image HD prête ✔ Style : $lastStyle. Touche-la pour l'aperçu plein écran."
                 }

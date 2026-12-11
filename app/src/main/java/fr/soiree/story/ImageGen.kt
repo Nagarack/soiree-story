@@ -73,7 +73,9 @@ object ImageGen {
             "Be concrete and specific to the theme, never generic. " +
             "The top 30% and bottom 35% of the frame must stay calmer (sky, bokeh, floor, soft gradient) because text will be placed there. " +
             "Absolutely no text, letters, numbers, logos or signs with writing. Maximum 90 words for the prompt. " + styleRule
-        val llm = (try { askLlm(system, "Thème de la soirée : $theme", key) } catch (e: Exception) { null })?.trim()
+        val user = "Thème de la soirée : $theme"
+        val llm = ((try { askLlm(system, user, key) } catch (e: Exception) { null })
+            ?: if (key.isNotBlank()) (try { askLlm(system, user, "") } catch (e: Exception) { null }) else null)?.trim()
 
         var chosen = if (auto) guessStyle(theme) else styleName
         var prompt: String? = null
@@ -137,7 +139,13 @@ object ImageGen {
 
     fun generate(theme: String, styleName: String, seed: Int, key: String, model: String, agenda: Boolean = false): Result {
         val (prompt, chosen) = buildPrompt(theme, styleName, key, agenda)
-        return fetchImage(prompt, seed, key, model).copy(style = chosen)
+        val r = fetchImage(prompt, seed, key, model)
+        // Crédit épuisé ou clé refusée : on retente avec le service gratuit sans clé (basse définition)
+        if (r.bitmap == null && key.isNotBlank() && r.error != null && r.error.startsWith("[")) {
+            val free = fetchImage(prompt, seed, "", model)
+            if (free.bitmap != null) return free.copy(style = chosen, error = "FREE:" + r.error.substringAfter("] "))
+        }
+        return r.copy(style = chosen)
     }
 
     private fun fetchImage(prompt: String, seed: Int, key: String, model: String): Result {
@@ -160,8 +168,8 @@ object ImageGen {
             val code = conn.responseCode
             if (code != 200) {
                 val msg = when (code) {
-                    401, 403 -> "clé Pollinations refusée (vérifie-la dans ⚙)"
-                    402 -> "crédit Pollinations épuisé, ou modèle payant"
+                    401, 403 -> "[auth] clé Pollinations refusée (vérifie-la dans ⚙)"
+                    402 -> "[credit] crédit Pollinations épuisé (recharge sur enter.pollinations.ai ou fais des Quests)"
                     429 -> "trop de demandes, attends une minute"
                     else -> "le générateur a répondu $code"
                 }
