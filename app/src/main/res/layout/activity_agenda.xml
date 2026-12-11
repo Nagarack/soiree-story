@@ -1,0 +1,145 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:fillViewport="true">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="20dp">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <Button
+                android:id="@+id/btnBack"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:layout_marginEnd="12dp"
+                android:background="@drawable/btn_secondary"
+                android:stateListAnimator="@null"
+                android:text="‹"
+                android:textColor="@color/ink"
+                android:textSize="24sp" />
+
+            <TextView
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:fontFamily="sans-serif-condensed"
+                android:text="Agenda du mois"
+                android:textColor="@color/ink"
+                android:textSize="30sp"
+                android:textStyle="bold" />
+
+            <Button
+                android:id="@+id/btnSettings"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:background="@drawable/btn_secondary"
+                android:stateListAnimator="@null"
+                android:text="⚙"
+                android:textColor="@color/ink"
+                android:textSize="20sp" />
+        </LinearLayout>
+
+        <!-- Choix du mois -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="18dp"
+            android:background="@drawable/field"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:padding="4dp">
+
+            <Button
+                android:id="@+id/btnPrev"
+                android:layout_width="52dp"
+                android:layout_height="52dp"
+                android:background="@android:color/transparent"
+                android:text="‹"
+                android:textColor="@color/accent"
+                android:textSize="28sp" />
+
+            <TextView
+                android:id="@+id/tvMonth"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:gravity="center"
+                android:textColor="@color/ink"
+                android:textSize="20sp"
+                android:textStyle="bold" />
+
+            <Button
+                android:id="@+id/btnNext"
+                android:layout_width="52dp"
+                android:layout_height="52dp"
+                android:background="@android:color/transparent"
+                android:text="›"
+                android:textColor="@color/accent"
+                android:textSize="28sp" />
+        </LinearLayout>
+
+        <!-- Liste des soirées du mois -->
+        <LinearLayout
+            android:id="@+id/llEvents"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="14dp"
+            android:orientation="vertical" />
+
+        <TextView
+            android:id="@+id/tvEmpty"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:gravity="center"
+            android:padding="12dp"
+            android:text="Aucune soirée ce mois-ci. Ajoute-en une avec le bouton ci-dessous, ou depuis l'écran Soirée avec « Enregistrer dans mon agenda »."
+            android:textColor="@color/muted"
+            android:textSize="14sp" />
+
+        <Button
+            android:id="@+id/btnAddEvent"
+            style="@style/BtnSecondary"
+            android:layout_width="match_parent"
+            android:layout_marginTop="6dp"
+            android:layout_marginBottom="18dp"
+            android:text="＋  Ajouter une soirée" />
+
+        <TextView style="@style/Label" android:text="Thème de l'image de l'agenda" />
+        <EditText
+            android:id="@+id/etTheme"
+            style="@style/Field"
+            android:gravity="top"
+            android:hint="Ex : soirées d'hiver au bar, ambiance chaleureuse, guirlandes lumineuses"
+            android:inputType="textMultiLine|textCapSentences"
+            android:minLines="2" />
+
+        <TextView style="@style/Label" android:text="Style de l'image" />
+        <Spinner
+            android:id="@+id/spStyle"
+            style="@style/Field"
+            android:paddingStart="4dp"
+            android:popupBackground="@color/card" />
+
+        <Button
+            android:id="@+id/btnGenerate"
+            style="@style/BtnPrimary"
+            android:layout_marginTop="8dp"
+            android:text="✨  Générer l'agenda" />
+
+        <include layout="@layout/poster_section" />
+
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="40dp" />
+    </LinearLayout>
+</ScrollView>

@@ -18,26 +18,43 @@
             android:orientation="horizontal">
 
             <TextView
+                android:id="@+id/tvHeader"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:fontFamily="sans-serif-condensed"
                 android:text="Soirée Story"
                 android:textColor="@color/ink"
-                android:textSize="32sp"
+                android:textSize="30sp"
                 android:textStyle="bold" />
+
+            <Button
+                android:id="@+id/btnAgenda"
+                android:layout_width="wrap_content"
+                android:layout_height="48dp"
+                android:layout_marginEnd="8dp"
+                android:background="@drawable/btn_secondary"
+                android:paddingStart="14dp"
+                android:paddingEnd="14dp"
+                android:stateListAnimator="@null"
+                android:text="📅 Agenda"
+                android:textAllCaps="false"
+                android:textColor="@color/ink"
+                android:textSize="15sp" />
 
             <Button
                 android:id="@+id/btnSettings"
                 android:layout_width="48dp"
                 android:layout_height="48dp"
                 android:background="@drawable/btn_secondary"
+                android:stateListAnimator="@null"
                 android:text="⚙"
                 android:textColor="@color/ink"
                 android:textSize="20sp" />
         </LinearLayout>
 
         <TextView
+            android:id="@+id/tvSub"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="2dp"
@@ -46,25 +63,29 @@
             android:textColor="@color/muted"
             android:textSize="15sp" />
 
-        <!-- Thème -->
         <TextView style="@style/Label" android:text="Thème de la soirée *" />
         <EditText
             android:id="@+id/etTheme"
             style="@style/Field"
             android:gravity="top"
-            android:hint="Ex : années 80 disco, néons roses et boule à facettes"
+            android:hint="Sois précis : « soirée pirates, taverne, rhum, coffres au trésor »"
             android:inputType="textMultiLine|textCapSentences"
             android:minLines="2" />
 
-        <!-- Titre -->
+        <TextView style="@style/Label" android:text="Style de l'image" />
+        <Spinner
+            android:id="@+id/spStyle"
+            style="@style/Field"
+            android:paddingStart="4dp"
+            android:popupBackground="@color/card" />
+
         <TextView style="@style/Label" android:text="Titre (optionnel)" />
         <EditText
             android:id="@+id/etTitle"
             style="@style/Field"
-            android:hint="Ex : Disco Fever"
+            android:hint="Ex : Pirates Night"
             android:inputType="textCapWords" />
 
-        <!-- Date et heure -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -102,7 +123,6 @@
             </LinearLayout>
         </LinearLayout>
 
-        <!-- Lieu -->
         <TextView style="@style/Label" android:text="Lieu *" />
         <EditText
             android:id="@+id/etPlace"
@@ -110,13 +130,12 @@
             android:hint="Ex : Le Bar du Port, Marseille"
             android:inputType="textCapWords|textPostalAddress" />
 
-        <!-- Détails -->
         <TextView style="@style/Label" android:text="Détails (optionnel)" />
         <EditText
             android:id="@+id/etDetails"
             style="@style/Field"
             android:gravity="top"
-            android:hint="Ex : DJ set, dress code paillettes, entrée 10 €"
+            android:hint="Ex : DJ set, dress code pirate, entrée 10 €"
             android:inputType="textMultiLine|textCapSentences"
             android:minLines="2" />
 
@@ -126,112 +145,14 @@
             android:layout_marginTop="8dp"
             android:text="✨  Générer l'image" />
 
-        <!-- Aperçu -->
-        <FrameLayout
-            android:id="@+id/previewBox"
+        <Button
+            android:id="@+id/btnAddAgenda"
+            style="@style/BtnSecondary"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="20dp"
-            android:visibility="gone">
-
-            <ImageView
-                android:id="@+id/ivPreview"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:adjustViewBounds="true"
-                android:background="@drawable/field"
-                android:contentDescription="Aperçu de la story"
-                android:scaleType="fitCenter" />
-
-            <ProgressBar
-                android:id="@+id/progress"
-                android:layout_width="64dp"
-                android:layout_height="64dp"
-                android:layout_gravity="center"
-                android:indeterminateTint="@color/accent"
-                android:visibility="gone" />
-        </FrameLayout>
-
-        <TextView
-            android:id="@+id/tvStatus"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
             android:layout_marginTop="10dp"
-            android:gravity="center"
-            android:textColor="@color/muted"
-            android:textSize="14sp" />
+            android:text="📌  Enregistrer dans mon agenda" />
 
-        <LinearLayout
-            android:id="@+id/actions"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="vertical"
-            android:visibility="gone">
-
-            <Button
-                android:id="@+id/btnPreview"
-                style="@style/BtnSecondary"
-                android:layout_width="match_parent"
-                android:layout_marginTop="6dp"
-                android:text="👁  Aperçu plein écran" />
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="10dp"
-                android:orientation="horizontal">
-
-                <Button
-                    android:id="@+id/btnAgain"
-                    style="@style/BtnSecondary"
-                    android:layout_width="0dp"
-                    android:layout_marginEnd="8dp"
-                    android:layout_weight="1"
-                    android:text="🎲  Autre image" />
-
-                <Button
-                    android:id="@+id/btnSave"
-                    style="@style/BtnSecondary"
-                    android:layout_width="0dp"
-                    android:layout_weight="1"
-                    android:text="⬇  Enregistrer" />
-            </LinearLayout>
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="16dp"
-                android:gravity="center"
-                android:orientation="horizontal">
-
-                <CheckBox
-                    android:id="@+id/cbInsta"
-                    android:layout_width="wrap_content"
-                    android:layout_height="48dp"
-                    android:layout_marginEnd="20dp"
-                    android:buttonTint="@color/accent"
-                    android:checked="true"
-                    android:text="Instagram"
-                    android:textColor="@color/ink"
-                    android:textSize="16sp" />
-
-                <CheckBox
-                    android:id="@+id/cbFacebook"
-                    android:layout_width="wrap_content"
-                    android:layout_height="48dp"
-                    android:buttonTint="@color/accent"
-                    android:checked="true"
-                    android:text="Facebook"
-                    android:textColor="@color/ink"
-                    android:textSize="16sp" />
-            </LinearLayout>
-
-            <Button
-                android:id="@+id/btnPublish"
-                style="@style/BtnPrimary"
-                android:layout_marginTop="6dp"
-                android:text="🚀  Publier en story" />
-        </LinearLayout>
+        <include layout="@layout/poster_section" />
 
         <View
             android:layout_width="match_parent"
