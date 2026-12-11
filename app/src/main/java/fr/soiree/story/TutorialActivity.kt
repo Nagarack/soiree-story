@@ -55,12 +55,42 @@ class TutorialActivity : Activity() {
             typeface = Typeface.create("sans-serif-condensed", Typeface.BOLD)
         })
         root.addView(head)
-        root.addView(para("Deux clés gratuites rendent l'appli bien meilleure. Suis les étapes, les boutons ouvrent directement les bonnes pages.", top = 10))
+        root.addView(para("Quelques codes gratuits rendent l'appli bien meilleure. Suis les étapes : les boutons ouvrent directement les bonnes pages, et « Coller » enregistre tout seul.", top = 10))
 
         // ------------------------------------------------------------
-        //  ① Pollinations
+        //  ① Cloudflare (recommandé, gratuit)
         // ------------------------------------------------------------
-        val pol = card(root, "①  Clé Pollinations", "Pour des images HD (1080×1920), sans logo, vraiment fidèles à ton thème. Sans clé : petites images, une seule par minute.")
+        val cf = card(root, "①  Cloudflare Workers AI (recommandé)", "100 % gratuit, sans carte bancaire : environ 230 images IA par jour, de bonne qualité et fidèles au thème. Il faut deux codes : ton Account ID et un jeton.")
+        step(cf, 1, "Crée un compte gratuit Cloudflare (e-mail + mot de passe), puis confirme ton adresse e-mail.")
+        cf.addView(linkButton("🌐  Créer un compte Cloudflare", "https://dash.cloudflare.com/sign-up"))
+        step(cf, 2, "Ouvre la page Workers AI du tableau de bord. Ton « Account ID » (32 caractères) y est affiché avec un bouton pour le copier. Il apparaît aussi dans l'adresse de la page : dash.cloudflare.com/<Account ID>/… Tu peux copier l'adresse entière, l'appli trouvera l'ID.")
+        cf.addView(linkButton("🌐  Ouvrir Workers AI", "https://dash.cloudflare.com/?to=/:account/ai/workers-ai"))
+        val cfAccStatus = status(cf)
+        val etAcc = field(cf, "Account ID (32 caractères)", prefs.getString("cf_account", "").orEmpty())
+        fun refreshAcc() = setStatus(cfAccStatus, etAcc.text.length == 32, "Account ID enregistré ✔", "Pas encore d'Account ID")
+        pasteRow(cf, etAcc, "📋  Coller l'Account ID") { v ->
+            val id = Regex("[0-9a-f]{32}").find(v.lowercase())?.value ?: v
+            if (id != v) etAcc.setText(id)
+            if (id.length != 32) toast("Un Account ID fait 32 caractères (chiffres et lettres a à f), vérifie")
+            prefs.edit().putString("cf_account", id).apply(); refreshAcc()
+        }
+        refreshAcc()
+        step(cf, 3, "Crée un jeton d'API : « Create Token » → modèle « Workers AI » → « Use template » → « Continue to summary » → « Create Token ».")
+        cf.addView(linkButton("🌐  Ouvrir les jetons d'API", "https://dash.cloudflare.com/profile/api-tokens"))
+        step(cf, 4, "Copie le jeton (il n'est affiché qu'une seule fois) et colle-le ici.")
+        val cfTokStatus = status(cf)
+        val etTok = field(cf, "Jeton Cloudflare", prefs.getString("cf_token", "").orEmpty())
+        fun refreshTok() = setStatus(cfTokStatus, etTok.text.length >= 30, "Jeton enregistré ✔ Cloudflare sera utilisé en priorité.", "Pas encore de jeton")
+        pasteRow(cf, etTok, "📋  Coller le jeton") { v ->
+            prefs.edit().putString("cf_token", v).apply(); refreshTok()
+        }
+        refreshTok()
+        cf.addView(para("Ton jeton est personnel : ne le donne pas. Chaque ami crée son compte Cloudflare gratuit.", top = 10, color = ACCENT))
+
+        // ------------------------------------------------------------
+        //  ② Pollinations (optionnel)
+        // ------------------------------------------------------------
+        val pol = card(root, "②  Clé Pollinations (optionnel)", "Moteur de secours. Les images HD (1080×1920) demandent du crédit Pollinations : gratuit via les « Quests » du site, ou payant (1 € ≈ des milliers d'images). Sans clé ni Cloudflare : petites images, une par minute.")
         step(pol, 1, "Ouvre la page des clés Pollinations.")
         pol.addView(linkButton("🌐  Ouvrir enter.pollinations.ai/keys", "https://enter.pollinations.ai/keys"))
         step(pol, 2, "Connecte-toi avec « Sign in with GitHub » ou « Sign in with Google ». C'est gratuit, sans carte bancaire.")
@@ -82,7 +112,7 @@ class TutorialActivity : Activity() {
         // ------------------------------------------------------------
         //  ② Facebook App ID
         // ------------------------------------------------------------
-        val fb = card(root, "②  Facebook App ID", "Meta exige un « App ID » pour ouvrir directement l'écran Story d'Instagram et de Facebook. Sans lui, tu passes par le partage classique et tu choisis « Story » toi-même.")
+        val fb = card(root, "③  Facebook App ID", "Meta exige un « App ID » pour ouvrir directement l'écran Story d'Instagram et de Facebook. Sans lui, tu passes par le partage classique et tu choisis « Story » toi-même.")
         step(fb, 1, "Si tu n'as jamais utilisé Meta for Developers, inscris-toi d'abord comme développeur avec ton compte Facebook (gratuit, il faut confirmer ton téléphone ou ton e-mail).")
         fb.addView(linkButton("🌐  S'inscrire sur Meta for Developers", "https://developers.facebook.com/async/registration/"))
         step(fb, 2, "Ouvre la création d'application.")
@@ -105,16 +135,16 @@ class TutorialActivity : Activity() {
         fb.addView(actionButton("📤  Envoyer mon App ID à un ami") {
             val id = etFb.text.toString().trim()
             if (id.isEmpty()) toast("Enregistre d'abord ton App ID") else
-                shareText("App ID pour Soirée Story (à coller dans Tutoriel & réglages → ②) : $id")
+                shareText("App ID pour Soirée Story (à coller dans Tutoriel & réglages → ③) : $id")
         })
 
         // ------------------------------------------------------------
         //  ③ Partager l'appli
         // ------------------------------------------------------------
-        val share = card(root, "③  Partager l'appli à tes amis", "Soirée Story fonctionne sur Android (pas sur iPhone).")
+        val share = card(root, "④  Partager l'appli à tes amis", "Soirée Story fonctionne sur Android (pas sur iPhone).")
         step(share, 1, "Envoie-leur le lien de téléchargement avec le bouton ci-dessous (WhatsApp, SMS, Messenger…).")
         step(share, 2, "Sur leur téléphone, ils ouvrent le fichier téléchargé et acceptent « Autoriser les applis de cette source ».")
-        step(share, 3, "Ils suivent ce tutoriel pour créer leur propre clé Pollinations, et collent ton App ID Facebook (ou le leur).")
+        step(share, 3, "Ils suivent ce tutoriel pour créer leur propre compte Cloudflare gratuit, et collent ton App ID Facebook (ou le leur).")
         step(share, 4, "Mises à jour : ouvrir le même lien et installer par-dessus. Leur agenda est conservé.")
         share.addView(actionButton("📤  Envoyer le lien de l'appli") {
             shareText("Je t'envoie Soirée Story, l'appli qui crée les annonces de soirées en story Insta/Facebook 🎉\nTélécharge-la ici (Android) : $APK_URL")
@@ -127,6 +157,8 @@ class TutorialActivity : Activity() {
             setBackgroundResource(R.drawable.btn_primary); stateListAnimator = null
             setOnClickListener {
                 prefs.edit()
+                    .putString("cf_account", etAcc.text.toString().trim())
+                    .putString("cf_token", etTok.text.toString().trim())
                     .putString("pol_key", etPol.text.toString().trim())
                     .putString("pol_model", etModel.text.toString().trim().ifBlank { "flux" })
                     .putString("fb_app_id", etFb.text.toString().filter { c -> c.isDigit() })
@@ -213,9 +245,9 @@ class TutorialActivity : Activity() {
     }
 
     /** Bouton « Coller ma clé » : colle le presse-papiers dans le champ et enregistre. */
-    private fun pasteRow(parent: LinearLayout, target: EditText, onSaved: (String) -> Unit) {
+    private fun pasteRow(parent: LinearLayout, target: EditText, label: String = "📋  Coller ma clé", onSaved: (String) -> Unit) {
         val b = Button(this).apply {
-            text = "📋  Coller ma clé"; textSize = 15f; isAllCaps = false
+            text = label; textSize = 15f; isAllCaps = false
             setTextColor(0xFFFFFFFF.toInt()); setTypeface(typeface, Typeface.BOLD)
             setBackgroundResource(R.drawable.btn_primary); stateListAnimator = null
             setOnClickListener {

@@ -110,13 +110,40 @@ object PosterRenderer {
             drawFallbackBackground(c, pal, seed)
             return pal.accent
         }
-        val scale = maxOf(W.toFloat() / background.width, H.toFloat() / background.height)
-        val sw = (W / scale).toInt()
-        val sh = (H / scale).toInt()
-        val sx = (background.width - sw) / 2
-        val sy = (background.height - sh) / 2
-        c.drawBitmap(background, Rect(sx, sy, sx + sw, sy + sh), Rect(0, 0, W, H), Paint(Paint.FILTER_BITMAP_FLAG))
+        val ratio = background.width.toFloat() / background.height
+        if (ratio < 0.75f) {
+            // Image déjà verticale : recadrage "cover"
+            drawCover(c, background)
+        } else {
+            // Image carrée (Cloudflare) : fond flouté + image nette au centre, bords fondus
+            val tiny = Bitmap.createScaledBitmap(background, 18, 18, true)
+            drawCover(c, tiny)
+            if (tiny != background) tiny.recycle()
+            c.drawRect(0f, 0f, W.toFloat(), H.toFloat(), Paint().apply { color = 0x33000000 })
+            val size = W
+            val top = (H - size) / 2f
+            val layer = c.saveLayer(0f, top, W.toFloat(), top + size, null)
+            c.drawBitmap(background, Rect(0, 0, background.width, background.height),
+                RectF(0f, top, W.toFloat(), top + size), Paint(Paint.FILTER_BITMAP_FLAG))
+            val mask = Paint().apply {
+                xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.DST_IN)
+                shader = LinearGradient(0f, top, 0f, top + size,
+                    intArrayOf(0x00000000, 0xFF000000.toInt(), 0xFF000000.toInt(), 0x00000000),
+                    floatArrayOf(0f, 0.18f, 0.82f, 1f), Shader.TileMode.CLAMP)
+            }
+            c.drawRect(0f, top, W.toFloat(), top + size, mask)
+            c.restoreToCount(layer)
+        }
         return accentFrom(background, pal.accent)
+    }
+
+    private fun drawCover(c: Canvas, bmp: Bitmap) {
+        val scale = maxOf(W.toFloat() / bmp.width, H.toFloat() / bmp.height)
+        val sw = (W / scale).toInt().coerceIn(1, bmp.width)
+        val sh = (H / scale).toInt().coerceIn(1, bmp.height)
+        val sx = (bmp.width - sw) / 2
+        val sy = (bmp.height - sh) / 2
+        c.drawBitmap(bmp, Rect(sx, sy, sx + sw, sy + sh), Rect(0, 0, W, H), Paint(Paint.FILTER_BITMAP_FLAG))
     }
 
     private fun veils(c: Canvas, topEnd: Float, bottomStart: Float, middle: Int = 0) {

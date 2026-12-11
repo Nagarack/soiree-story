@@ -111,9 +111,13 @@ abstract class ShareActivity : Activity() {
     }
 
     private fun style(): String = spStyle.selectedItem?.toString() ?: ImageGen.STYLES.keys.first()
-    private fun currentKey(): String = imageTheme() + "|" + style() + "|" + polKey().hashCode() + "|" + model()
+    private fun currentKey(): String = imageTheme() + "|" + style() + "|" + polKey().hashCode() + "|" + model() + "|" + cf().hashCode()
     protected fun polKey(): String = prefs.getString("pol_key", "")?.trim().orEmpty()
     private fun model(): String = prefs.getString("pol_model", "flux")?.trim().orEmpty().ifBlank { "flux" }
+    private fun cf() = ImageGen.Cf(
+        prefs.getString("cf_account", "")?.trim().orEmpty(),
+        prefs.getString("cf_token", "")?.trim().orEmpty(),
+    )
     protected fun appId(): String = prefs.getString("fb_app_id", "")?.trim().orEmpty()
 
     // ------------------------------------------------------------------
@@ -141,7 +145,7 @@ abstract class ShareActivity : Activity() {
         val s = seed
         thread {
             if (fetch) {
-                val r = ImageGen.generate(theme, st, s, polKey(), model(), agendaMode)
+                val r = ImageGen.generate(theme, st, s, polKey(), model(), agendaMode, cf())
                 background = r.bitmap
                 lastError = r.error
                 lastStyle = r.style
@@ -159,7 +163,7 @@ abstract class ShareActivity : Activity() {
                 tvStatus.text = when {
                     err != null && err.startsWith("FREE:") -> "Style : $lastStyle. Image en basse définition : ${err.removePrefix("FREE:")}."
                     background == null -> "Image IA indisponible : ${(err ?: "erreur").substringAfter("] ")}. Fond graphique utilisé. Réessaie avec « Générer »."
-                    polKey().isEmpty() -> "Style : $lastStyle. Image en basse définition (mode gratuit sans clé). Ajoute ta clé Pollinations dans ⚙ pour la HD."
+                    polKey().isEmpty() && !cf().ok -> "Style : $lastStyle. Image en basse définition (mode gratuit sans clé). Ajoute Cloudflare (gratuit) dans ⚙ pour de meilleures images."
                     else -> "Image HD prête ✔ Style : $lastStyle. Touche-la pour l'aperçu plein écran."
                 }
                 then?.invoke(poster)

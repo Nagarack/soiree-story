@@ -18,6 +18,12 @@ object ImageGen {
 
     data class Result(val bitmap: Bitmap?, val prompt: String, val error: String?, val style: String = "")
 
+    /** Identifiants Cloudflare Workers AI (gratuit : ~230 images/jour). */
+    data class Cf(val accountId: String, val token: String) {
+        val ok get() = accountId.isNotBlank() && token.isNotBlank()
+        fun url(model: String) = "https://api.cloudflare.com/client/v4/accounts/${accountId.trim()}/ai/run/$model"
+    }
+
     const val AUTO = "✨ Automatique (l'IA choisit)"
 
     /** Styles proposés à l'utilisateur -> description pour le générateur. */
@@ -54,7 +60,7 @@ object ImageGen {
     }
 
     /** Renvoie (prompt anglais détaillé, nom du style utilisé). */
-    fun buildPrompt(theme: String, styleName: String, key: String, agenda: Boolean): Pair<String, String> {
+    fun buildPrompt(theme: String, styleName: String, key: String, agenda: Boolean, cf: Cf? = null): Pair<String, String> {
         val auto = styleName == AUTO || styleName !in realStyles
         val subject = if (agenda)
             "the background of a vertical 9:16 Instagram story showing a monthly calendar of parties. The middle of the image will be covered by a list, so make the scene work as an atmospheric backdrop"
@@ -74,7 +80,8 @@ object ImageGen {
             "The top 30% and bottom 35% of the frame must stay calmer (sky, bokeh, floor, soft gradient) because text will be placed there. " +
             "Absolutely no text, letters, numbers, logos or signs with writing. Maximum 90 words for the prompt. " + styleRule
         val user = "Thème de la soirée : $theme"
-        val llm = ((try { askLlm(system, user, key) } catch (e: Exception) { null })
+        val viaCf = if (cf != null && cf.ok) (try { askCloudflare(system, user, cf) } catch (e: Exception) { null }) else null
+        val llm = (viaCf ?: (try { askLlm(system, user, key) } catch (e: Exception) { null })
             ?: if (key.isNotBlank()) (try { askLlm(system, user, "") } catch (e: Exception) { null }) else null)?.trim()
 
         var chosen = if (auto) guessStyle(theme) else styleName
@@ -101,6 +108,62 @@ object ImageGen {
         return ("Vertical 9:16 party poster background, theme: $theme. " +
             "Iconic objects, decor and costumed silhouettes typical of $theme, festive night party atmosphere, " +
             "calm areas at top and bottom, no text, no letters. ${realStyles[chosen]}") to chosen
+    }
+
+    private fun cfPost(url: String, token: String, body: JSONObject, timeout: Int): Pair<Int, String> {
+        val conn = (URL(url).openConnection() as HttpURLConnection).apply {
+            requestMethod = "POST"
+            doOutput = true
+            connectTimeout = 15_000
+            readTimeout = timeout
+            setRequestProperty("Content-Type", "application/json")
+            setRequestProperty("Authorization", "Bearer ${token.trim()}")
+            setRequestProperty("User-Agent", UA)
+        }
+        try {
+            conn.outputStream.use { it.write(body.toString().toByteArray()) }
+            val code = conn.responseCode
+            val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+            val text = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+            return code to text
+        } finally {
+            conn.disconnect()
+        }
+    }
+
+    private fun askCloudflare(system: String, user: String, cf: Cf): String? {
+        val body = JSONObject().put("messages", JSONArray().apply {
+            put(JSONObject().put("role", "system").put("content", system))
+            put(JSONObject().put("role", "user").put("content", user))
+        }).put("max_tokens", 400)
+        val (code, text) = cfPost(cf.url("@cf/meta/llama-3.1-8b-instruct"), cf.token, body, 40_000)
+        if (code != 200) return null
+        return JSONObject(text).optJSONObject("result")?.optString("response")?.takeIf { it.isNotBlank() }
+    }
+
+    /** Image carrée 1024×1024 via FLUX.1 schnell sur Cloudflare. */
+    private fun fetchCloudflare(prompt: String, seed: Int, cf: Cf): Result {
+        return try {
+            val body = JSONObject().put("prompt", prompt.take(2000)).put("steps", 8).put("seed", seed)
+            val (code, text) = cfPost(cf.url("@cf/black-forest-labs/flux-1-schnell"), cf.token, body, 120_000)
+            if (code != 200) {
+                val msg = when (code) {
+                    401, 403 -> "[auth] identifiants Cloudflare refusés (vérifie l'Account ID et le jeton)"
+                    429 -> "[credit] quota gratuit Cloudflare du jour atteint"
+                    else -> "[cf] Cloudflare a répondu $code"
+                }
+                return Result(null, prompt, msg)
+            }
+            val b64 = JSONObject(text).optJSONObject("result")?.optString("image").orEmpty()
+            if (b64.isEmpty()) return Result(null, prompt, "[cf] réponse Cloudflare vide")
+            val bytes = android.util.Base64.decode(b64, android.util.Base64.DEFAULT)
+            val bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+            if (bmp == null) Result(null, prompt, "[cf] image illisible") else Result(bmp, prompt, null)
+        } catch (e: java.net.SocketTimeoutException) {
+            Result(null, prompt, "[cf] Cloudflare met trop de temps")
+        } catch (e: Exception) {
+            Result(null, prompt, "pas de connexion internet")
+        }
     }
 
     private fun askLlm(system: String, user: String, key: String): String? {
@@ -137,9 +200,18 @@ object ImageGen {
     //  2. Génération de l'image
     // ---------------------------------------------------------------
 
-    fun generate(theme: String, styleName: String, seed: Int, key: String, model: String, agenda: Boolean = false): Result {
-        val (prompt, chosen) = buildPrompt(theme, styleName, key, agenda)
-        val r = fetchImage(prompt, seed, key, model)
+    fun generate(theme: String, styleName: String, seed: Int, key: String, model: String, agenda: Boolean = false, cf: Cf? = null): Result {
+        val (prompt, chosen) = buildPrompt(theme, styleName, key, agenda, cf)
+        var cfError: String? = null
+        if (cf != null && cf.ok) {
+            val c = fetchCloudflare(prompt, seed, cf)
+            if (c.bitmap != null) return c.copy(style = chosen)
+            cfError = c.error?.substringAfter("] ")
+        }
+        val r0 = fetchImage(prompt, seed, key, model)
+        // Cloudflare a échoué mais Pollinations a marché : on le signale
+        if (cfError != null && r0.bitmap != null) return r0.copy(style = chosen, error = "FREE:Cloudflare indisponible ($cfError), image Pollinations utilisée")
+        val r = if (cfError != null && r0.bitmap == null) r0.copy(error = "[cf] Cloudflare : $cfError ; Pollinations : " + (r0.error ?: "").substringAfter("] ")) else r0
         // Crédit épuisé ou clé refusée : on retente avec le service gratuit sans clé (basse définition)
         if (r.bitmap == null && key.isNotBlank() && r.error != null && r.error.startsWith("[")) {
             val free = fetchImage(prompt, seed, "", model)
