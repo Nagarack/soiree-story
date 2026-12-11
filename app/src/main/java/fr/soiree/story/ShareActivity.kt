@@ -1,7 +1,6 @@
 package fr.soiree.story
 
 import android.app.Activity
-import android.app.AlertDialog
 import android.content.ContentValues
 import android.content.Intent
 import android.content.SharedPreferences
@@ -14,14 +13,11 @@ import android.os.Environment
 import android.os.Handler
 import android.os.Looper
 import android.provider.MediaStore
-import android.text.InputType
-import android.text.util.Linkify
 import android.view.View
 import android.widget.AdapterView
 import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.CheckBox
-import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -114,7 +110,7 @@ abstract class ShareActivity : Activity() {
     }
 
     private fun style(): String = spStyle.selectedItem?.toString() ?: ImageGen.STYLES.keys.first()
-    private fun currentKey(): String = imageTheme() + "|" + style()
+    private fun currentKey(): String = imageTheme() + "|" + style() + "|" + polKey().hashCode() + "|" + model()
     protected fun polKey(): String = prefs.getString("pol_key", "")?.trim().orEmpty()
     private fun model(): String = prefs.getString("pol_model", "flux")?.trim().orEmpty().ifBlank { "flux" }
     protected fun appId(): String = prefs.getString("fb_app_id", "")?.trim().orEmpty()
@@ -312,50 +308,9 @@ abstract class ShareActivity : Activity() {
     //  Réglages
     // ------------------------------------------------------------------
 
-    protected fun openSettings(firstTime: Boolean = false) {
-        prefs.edit().putBoolean("settings_seen_v2", true).apply()
-        val pad = (20 * resources.displayMetrics.density).toInt()
-        val box = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(pad, pad / 2, pad, 0)
-        }
-        fun info(t: String) = TextView(this).apply {
-            text = t; textSize = 14f; setPadding(0, pad / 2, 0, pad / 4)
-            Linkify.addLinks(this, Linkify.WEB_URLS)
-        }
-        fun field(hint: String, value: String, number: Boolean = false) = EditText(this).apply {
-            this.hint = hint
-            inputType = if (number) InputType.TYPE_CLASS_NUMBER else InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
-            setText(value)
-        }
-
-        val intro = if (firstTime) "Bienvenue ! Deux réglages gratuits rendent l'appli bien meilleure.\n\n" else ""
-        box.addView(info(intro + "① Images HD : crée une clé gratuite sur https://enter.pollinations.ai " +
-            "(connexion possible avec ton compte GitHub), puis colle-la ici."))
-        val etKey = field("Clé Pollinations (sk_… ou pk_…)", polKey())
-        box.addView(etKey)
-        box.addView(info("Modèle d'image (laisse « flux » si tu ne sais pas ; « gptimage » ou « seedream » sont plus fidèles mais utilisent des crédits)."))
-        val etModel = field("flux", model())
-        box.addView(etModel)
-        box.addView(info("② Story directe : Facebook (et Instagram) demandent un « App ID » gratuit, à créer sur https://developers.facebook.com → Mes applications → Créer."))
-        val etFb = field("Facebook App ID (chiffres)", appId(), number = true)
-        box.addView(etFb)
-
-        val scroll = android.widget.ScrollView(this).apply { addView(box) }
-        AlertDialog.Builder(this)
-            .setTitle("Réglages")
-            .setView(scroll)
-            .setPositiveButton("Enregistrer") { _, _ ->
-                prefs.edit()
-                    .putString("pol_key", etKey.text.toString().trim())
-                    .putString("pol_model", etModel.text.toString().trim().ifBlank { "flux" })
-                    .putString("fb_app_id", etFb.text.toString().trim())
-                    .apply()
-                bgKey = "" // la prochaine génération utilisera les nouveaux réglages
-                toast("Réglages enregistrés")
-            }
-            .setNegativeButton(if (firstTime) "Plus tard" else "Annuler", null)
-            .show()
+    /** Ouvre l'écran Tutoriel & réglages. */
+    protected fun openSettings() {
+        startActivity(android.content.Intent(this, TutorialActivity::class.java))
     }
 
     protected fun toast(msg: String) = Toast.makeText(this, msg, Toast.LENGTH_LONG).show()

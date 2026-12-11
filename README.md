@@ -12,6 +12,17 @@ Tu remplis le thème, la date, l'heure, le lieu et les détails. L'appli génèr
 5. Quand c'est vert, va dans **Releases** (à droite sur la page du dépôt) et télécharge **SoireeStory.apk** depuis ton téléphone.
 6. Ouvre le fichier sur le téléphone. Android te demandera d'autoriser l'installation d'applis provenant de cette source : accepte.
 
+## Installer l'appli (pour toi et tes amis)
+
+1. Sur un téléphone Android, ouvre :
+   https://github.com/Nagarack/soiree-story/releases/download/latest/SoireeStory.apk
+2. Ouvre le fichier téléchargé et accepte « Autoriser les applis de cette source ».
+3. Pour une nouvelle version, ouvre le même lien et installe-la par-dessus : l'agenda est conservé.
+4. Chacun crée sa propre clé Pollinations gratuite (https://enter.pollinations.ai/keys) et la colle dans ⚙.
+   Ne partage pas ta clé : tes amis utiliseraient ton crédit.
+
+L'appli ne fonctionne que sur Android (pas sur iPhone).
+
 ## Publication en story
 
 - **Instagram** : l'image s'ouvre directement dans l'éditeur de story. Il te reste à appuyer sur « Votre story ».

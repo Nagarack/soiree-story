@@ -11,13 +11,28 @@ android {
         applicationId = "fr.soiree.story"
         minSdk = 26
         targetSdk = 35
-        versionCode = 2
-        versionName = "2.0"
+        versionCode = 3
+        versionName = "2.1"
+    }
+
+    // Clé de signature fixe : chaque nouvelle version s'installe par-dessus l'ancienne
+    // (sans elle, GitHub signerait chaque build avec une clé différente).
+    signingConfigs {
+        create("fixe") {
+            storeFile = file("soiree.keystore")
+            storePassword = "soireestory"
+            keyAlias = "soiree"
+            keyPassword = "soireestory"
+        }
     }
 
     buildTypes {
+        debug {
+            signingConfig = signingConfigs.getByName("fixe")
+        }
         release {
             isMinifyEnabled = false
+            signingConfig = signingConfigs.getByName("fixe")
         }
     }
     compileOptions {

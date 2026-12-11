@@ -70,7 +70,7 @@ class MainActivity : ShareActivity() {
         }
 
         if (!prefs.getBoolean("settings_seen_v2", false)) {
-            main.postDelayed({ openSettings(firstTime = true) }, 600)
+            main.postDelayed({ openSettings() }, 600)
         }
     }
 
