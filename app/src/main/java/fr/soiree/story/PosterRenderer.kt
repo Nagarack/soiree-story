@@ -177,7 +177,7 @@ object PosterRenderer {
         val out = Bitmap.createBitmap(W, H, Bitmap.Config.ARGB_8888)
         val c = Canvas(out)
         val accent = drawBackground(c, background, party.theme, seed)
-        veils(c, 900f, 1050f)
+        veils(c, 760f, 1180f)
 
         val textW = (W - 2 * MARGIN).toInt()
         var y = 250f
@@ -193,6 +193,7 @@ object PosterRenderer {
         val bottomLimit = 1660f
 
         val detailsPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            setShadowLayer(16f, 0f, 3f, 0xE6000000.toInt())
             color = 0xFFE8E2F0.toInt(); textSize = 44f
             typeface = Typeface.create("sans-serif", Typeface.NORMAL)
         }
@@ -203,6 +204,7 @@ object PosterRenderer {
         else null
 
         val placePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            setShadowLayer(16f, 0f, 3f, 0xE6000000.toInt())
             color = Color.WHITE; textSize = 54f
             typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
         }
@@ -211,12 +213,14 @@ object PosterRenderer {
             .setMaxLines(2).setEllipsize(TextUtils.TruncateAt.END).build()
 
         val datePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            setShadowLayer(16f, 0f, 3f, 0xE6000000.toInt())
             color = accent
             typeface = Typeface.create("sans-serif-condensed", Typeface.BOLD)
         }
         val dateLayout = fitText(party.date.uppercase(FR), datePaint, textW, maxSize = 92f, minSize = 56f, maxHeight = 220, maxLines = 2)
 
         val timePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            setShadowLayer(16f, 0f, 3f, 0xE6000000.toInt())
             color = Color.WHITE; textSize = 120f
             typeface = Typeface.create("sans-serif-condensed", Typeface.BOLD)
         }

@@ -62,10 +62,15 @@ object ImageGen {
     /** Renvoie (prompt anglais détaillé, nom du style utilisé). */
     fun buildPrompt(theme: String, styleName: String, key: String, agenda: Boolean, cf: Cf? = null): Pair<String, String> {
         val auto = styleName == AUTO || styleName !in realStyles
+        val square = cf != null && cf.ok
         val subject = if (agenda)
-            "the background of a vertical 9:16 Instagram story showing a monthly calendar of parties. The middle of the image will be covered by a list, so make the scene work as an atmospheric backdrop"
+            "an Instagram story showing a monthly calendar of parties. A list will cover the middle of the image, so put the richest details around the edges and keep the center a bit darker"
         else
-            "the background of a vertical 9:16 Instagram story announcing a party"
+            "an Instagram story announcing a party"
+        val composition = if (square)
+            "Square image: fill the whole frame with the scene, it can be busy everywhere."
+        else
+            "Vertical 9:16 image: put the main subject in the middle, keep only the very top 20% and bottom 25% a little darker and simpler because text will be placed there."
         val styleRule = if (auto)
             "First choose the visual style that best fits this theme among: " +
                 realStyles.entries.joinToString("; ") { "${it.key} = ${it.value}" } +
@@ -73,12 +78,14 @@ object ImageGen {
         else
             "Visual style: ${realStyles[styleName]}. Answer with the prompt only."
         val system = "You are an expert art director. The user gives a party theme in French. " +
-            "Write ONE English prompt for an AI image generator, for $subject. " +
-            "Describe a rich, detailed, eye-catching scene that makes the theme instantly recognizable: " +
-            "the iconic objects, decor, setting, costumed people or silhouettes, atmosphere, color palette and lighting typical of this theme. " +
-            "Be concrete and specific to the theme, never generic. " +
-            "The top 30% and bottom 35% of the frame must stay calmer (sky, bokeh, floor, soft gradient) because text will be placed there. " +
-            "Absolutely no text, letters, numbers, logos or signs with writing. Maximum 90 words for the prompt. " + styleRule
+            "Write ONE English prompt for an AI image generator, for the illustration of $subject. " +
+            "It must be a complex, richly detailed SCENE, never a plain or abstract background: " +
+            "a clear main subject plus several secondary elements, characters or silhouettes in action, " +
+            "foreground, midground and background layers, props, decor and costumes typical of the theme, " +
+            "dramatic lighting and many small details that reward a close look. " +
+            "Include every element the user mentions. Be concrete and specific to the theme, never generic. " +
+            "$composition " +
+            "Absolutely no text, letters, numbers, logos or signs with writing. Maximum 110 words for the prompt. " + styleRule
         val user = "Thème de la soirée : $theme"
         val viaCf = if (cf != null && cf.ok) (try { askCloudflare(system, user, cf) } catch (e: Exception) { null }) else null
         val llm = (viaCf ?: (try { askLlm(system, user, key) } catch (e: Exception) { null })
@@ -101,13 +108,13 @@ object ImageGen {
             // On s'assure que la description du style est bien présente
             val desc = realStyles[chosen].orEmpty()
             val withStyle = if (auto && !cleaned.contains(desc.take(20), ignoreCase = true)) "$cleaned, $desc" else cleaned
-            return withStyle.take(800) to chosen
+            return withStyle.take(1000) to chosen
         }
 
         // Repli si l'IA texte ne répond pas
-        return ("Vertical 9:16 party poster background, theme: $theme. " +
-            "Iconic objects, decor and costumed silhouettes typical of $theme, festive night party atmosphere, " +
-            "calm areas at top and bottom, no text, no letters. ${realStyles[chosen]}") to chosen
+        return ("Complex richly detailed party scene, theme: $theme. " +
+            "Main subject in the center, many secondary elements, characters in costume, props and decor typical of $theme, " +
+            "foreground and background layers, dramatic festive lighting, intricate details, no text, no letters. ${realStyles[chosen]}") to chosen
     }
 
     private fun cfPost(url: String, token: String, body: JSONObject, timeout: Int): Pair<Int, String> {
