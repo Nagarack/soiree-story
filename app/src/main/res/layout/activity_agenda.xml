@@ -48,6 +48,21 @@
                 android:textSize="20sp" />
         </LinearLayout>
 
+        <TextView
+            android:id="@+id/bannerSetup"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:background="@drawable/btn_secondary"
+            android:clickable="true"
+            android:focusable="true"
+            android:padding="14dp"
+            android:text="⚡ Pour des images IA détaillées et fiables : configure Cloudflare (gratuit, 3 min) ›"
+            android:textColor="@color/accent2"
+            android:textSize="14sp"
+            android:textStyle="bold"
+            android:visibility="gone" />
+
         <!-- Choix du mois -->
         <LinearLayout
             android:layout_width="match_parent"

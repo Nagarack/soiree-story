@@ -50,8 +50,9 @@ class MainActivity : ShareActivity() {
         btnAddAgenda = findViewById(R.id.btnAddAgenda)
 
         (etPlace as android.widget.AutoCompleteTextView).apply {
-            setAdapter(PlaceAdapter(this@MainActivity))
+            setAdapter(PlaceAdapter(this@MainActivity) { biasLocation() })
             threshold = 3
+            setOnFocusChangeListener { _, has -> if (has) askLocationOnce() }
         }
         findViewById<Button>(R.id.btnMap).setOnClickListener {
             val q = etPlace.text.toString().trim()
@@ -98,6 +99,37 @@ class MainActivity : ShareActivity() {
         findViewById<TextView>(R.id.tvHeader).text = "Modifier la soirée"
         findViewById<TextView>(R.id.tvSub).text = "Enregistrée dans ton agenda"
         btnAddAgenda.text = "📌  Mettre à jour dans l'agenda"
+    }
+
+    // ------------------------------------------------------------------
+    //  Position approximative : pour proposer d'abord les lieux proches
+    // ------------------------------------------------------------------
+
+    private fun askLocationOnce() {
+        if (checkSelfPermission(android.Manifest.permission.ACCESS_COARSE_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED) return
+        if (prefs.getBoolean("loc_asked", false)) return
+        prefs.edit().putBoolean("loc_asked", true).apply()
+        toast("Autorise la position approximative pour trouver les lieux près de chez toi")
+        requestPermissions(arrayOf(android.Manifest.permission.ACCESS_COARSE_LOCATION), 8)
+    }
+
+    /** Dernière position connue (approximative), ou la dernière enregistrée. Appelée hors du fil principal. */
+    private fun biasLocation(): Pair<Double, Double>? {
+        try {
+            if (checkSelfPermission(android.Manifest.permission.ACCESS_COARSE_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                val lm = getSystemService(LOCATION_SERVICE) as android.location.LocationManager
+                val loc = listOf(android.location.LocationManager.NETWORK_PROVIDER, android.location.LocationManager.PASSIVE_PROVIDER, android.location.LocationManager.GPS_PROVIDER)
+                    .mapNotNull { p -> try { lm.getLastKnownLocation(p) } catch (e: SecurityException) { null } catch (e: Exception) { null } }
+                    .maxByOrNull { it.time }
+                if (loc != null) {
+                    prefs.edit().putFloat("bias_lat", loc.latitude.toFloat()).putFloat("bias_lon", loc.longitude.toFloat()).apply()
+                    return loc.latitude to loc.longitude
+                }
+            }
+        } catch (e: Exception) {}
+        val lat = prefs.getFloat("bias_lat", 999f)
+        val lon = prefs.getFloat("bias_lon", 999f)
+        return if (lat < 900f) lat.toDouble() to lon.toDouble() else null
     }
 
     // ------------------------------------------------------------------

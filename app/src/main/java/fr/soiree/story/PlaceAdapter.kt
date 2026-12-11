@@ -15,7 +15,11 @@ import java.net.URLEncoder
  * Suggestions d'adresses pendant la saisie du lieu.
  * Données OpenStreetMap via Photon (komoot) : gratuit, sans clé.
  */
-class PlaceAdapter(context: Context) : ArrayAdapter<String>(context, android.R.layout.simple_dropdown_item_1line) {
+class PlaceAdapter(
+    context: Context,
+    /** Position approximative de l'utilisateur (lat, lon) pour privilégier les lieux proches. */
+    private val bias: () -> Pair<Double, Double>?,
+) : ArrayAdapter<String>(context, android.R.layout.simple_dropdown_item_1line) {
 
     private val items = ArrayList<String>()
 
@@ -58,27 +62,45 @@ class PlaceAdapter(context: Context) : ArrayAdapter<String>(context, android.R.l
         override fun convertResultToString(resultValue: Any?): CharSequence = resultValue?.toString().orEmpty()
     }
 
-    private fun search(q: String): List<String> {
-        val url = "https://photon.komoot.io/api/?q=" + URLEncoder.encode(q, "UTF-8") + "&limit=7&lang=fr"
+    /** Plusieurs essais : la phrase entière, puis sans le dernier mot (souvent une ville mal orthographiée). */
+    private fun search(raw: String): List<String> {
+        val q = raw.replace("&", " and ").replace(Regex("\\s+"), " ").trim()
+        val out = LinkedHashSet<String>()
+        out += query(q)
+        val words = q.split(" ")
+        if (out.size < 4 && words.size >= 2) {
+            Thread.sleep(150)
+            out += query(words.dropLast(1).joinToString(" "))
+        }
+        return out.take(7)
+    }
+
+    private fun query(q: String): List<String> {
+        if (q.length < 2) return emptyList()
+        val (lat, lon) = bias() ?: (46.6 to 2.4) // par défaut : centre de la France
+        val url = "https://photon.komoot.io/api/?q=" + URLEncoder.encode(q, "UTF-8") +
+            "&limit=7&lang=fr&lat=$lat&lon=$lon"
         val conn = (URL(url).openConnection() as HttpURLConnection).apply {
             connectTimeout = 8_000
             readTimeout = 8_000
-            setRequestProperty("User-Agent", "SoireeStory/2.3 (Android; github.com/Nagarack/soiree-story)")
+            setRequestProperty("User-Agent", "SoireeStory/2.7 (Android; github.com/Nagarack/soiree-story)")
         }
         try {
             if (conn.responseCode != 200) return emptyList()
             val json = JSONObject(conn.inputStream.bufferedReader().use { it.readText() })
             val feats = json.optJSONArray("features") ?: return emptyList()
-            val out = LinkedHashSet<String>()
+            val fr = ArrayList<String>(); val other = ArrayList<String>()
             for (i in 0 until feats.length()) {
                 val p = feats.optJSONObject(i)?.optJSONObject("properties") ?: continue
                 val name = p.optString("name")
                 val street = listOf(p.optString("housenumber"), p.optString("street")).filter { it.isNotBlank() }.joinToString(" ")
                 val city = p.optString("city").ifBlank { p.optString("county") }
                 val parts = listOf(name, street, city).filter { it.isNotBlank() }.distinct()
-                if (parts.isNotEmpty()) out += parts.joinToString(", ")
+                if (parts.isEmpty()) continue
+                val label = parts.joinToString(", ")
+                if (p.optString("countrycode").equals("FR", true)) fr += label else other += label
             }
-            return out.toList()
+            return fr + other // les lieux en France d'abord
         } finally {
             conn.disconnect()
         }

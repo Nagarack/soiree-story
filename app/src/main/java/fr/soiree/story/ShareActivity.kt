@@ -162,7 +162,7 @@ abstract class ShareActivity : Activity() {
                 val err = lastError
                 tvStatus.text = when {
                     err != null && err.startsWith("FREE:") -> "Style : $lastStyle. Image en basse définition : ${err.removePrefix("FREE:")}."
-                    background == null -> "Image IA indisponible : ${(err ?: "erreur").substringAfter("] ")}. Fond graphique utilisé. Réessaie avec « Générer »."
+                    background == null -> "Image IA indisponible : ${(err ?: "erreur").substringAfter("] ")}. Fond graphique utilisé. " + (if (cf().ok) "Réessaie avec « Générer »." else "Configure Cloudflare (gratuit) dans ⚙ pour des images fiables.")
                     polKey().isEmpty() && !cf().ok -> "Style : $lastStyle. Image en basse définition (mode gratuit sans clé). Ajoute Cloudflare (gratuit) dans ⚙ pour de meilleures images."
                     else -> "Image HD prête ✔ Style : $lastStyle. Touche-la pour l'aperçu plein écran."
                 }
@@ -260,6 +260,10 @@ abstract class ShareActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        findViewById<View>(R.id.bannerSetup)?.apply {
+            visibility = if (cf().ok) View.GONE else View.VISIBLE
+            setOnClickListener { openSettings() }
+        }
         val uri = pendingFacebook
         if (uri != null && leftForInstagram) {
             pendingFacebook = null

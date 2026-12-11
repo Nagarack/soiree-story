@@ -234,7 +234,19 @@ object ImageGen {
         return r.copy(style = chosen)
     }
 
+    /** Réessaie quand le service est surchargé (503, 502, 429…). */
     private fun fetchImage(prompt: String, seed: Int, key: String, model: String): Result {
+        var r = fetchOnce(prompt, seed, key, model)
+        for (wait in listOf(4_000L, 9_000L)) {
+            val busy = r.error?.let { e -> listOf("503", "502", "500", "504", "trop de demandes", "trop de temps").any { it in e } } == true
+            if (r.bitmap != null || !busy) break
+            Thread.sleep(wait)
+            r = fetchOnce(prompt, seed, key, model)
+        }
+        return r
+    }
+
+    private fun fetchOnce(prompt: String, seed: Int, key: String, model: String): Result {
         val enc = URLEncoder.encode(prompt, "UTF-8").replace("+", "%20")
         val hasKey = key.isNotBlank()
         val url = if (hasKey)
