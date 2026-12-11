@@ -53,6 +53,7 @@ abstract class ShareActivity : Activity() {
     private var background: Bitmap? = null
     private var bgKey: String = ""
     private var lastError: String? = null
+    private var lastStyle: String = ""
     private var seed = Random.nextInt(1, 1_000_000)
     private var busy = false
 
@@ -143,6 +144,7 @@ abstract class ShareActivity : Activity() {
                 val r = ImageGen.generate(theme, st, s, polKey(), model(), agendaMode)
                 background = r.bitmap
                 lastError = r.error
+                lastStyle = r.style
                 bgKey = key
             }
             val poster = try { renderPoster(background, s) } catch (e: Exception) { null }
@@ -155,8 +157,8 @@ abstract class ShareActivity : Activity() {
                 actions.visibility = View.VISIBLE
                 tvStatus.text = when {
                     background == null -> "Image IA indisponible : ${lastError ?: "erreur"}. Fond graphique utilisé. Réessaie avec « Générer »."
-                    polKey().isEmpty() -> "Image en basse définition (mode gratuit sans clé). Ajoute ta clé Pollinations dans ⚙ pour la HD."
-                    else -> "Image HD prête ✔ Touche-la pour l'aperçu plein écran."
+                    polKey().isEmpty() -> "Style : $lastStyle. Image en basse définition (mode gratuit sans clé). Ajoute ta clé Pollinations dans ⚙ pour la HD."
+                    else -> "Image HD prête ✔ Style : $lastStyle. Touche-la pour l'aperçu plein écran."
                 }
                 then?.invoke(poster)
             }

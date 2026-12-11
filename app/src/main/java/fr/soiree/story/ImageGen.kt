@@ -16,10 +16,13 @@ import java.net.URLEncoder
  */
 object ImageGen {
 
-    data class Result(val bitmap: Bitmap?, val prompt: String, val error: String?)
+    data class Result(val bitmap: Bitmap?, val prompt: String, val error: String?, val style: String = "")
+
+    const val AUTO = "✨ Automatique (l'IA choisit)"
 
     /** Styles proposés à l'utilisateur -> description pour le générateur. */
     val STYLES: LinkedHashMap<String, String> = linkedMapOf(
+        AUTO to "",
         "Illustration" to "highly detailed digital illustration, rich vibrant colors, cinematic lighting, depth, intricate details",
         "Photo réaliste" to "photorealistic professional event photography, 35mm lens, shallow depth of field, dramatic cinematic lighting, ultra detailed",
         "Néon" to "neon glow aesthetic, synthwave, glowing neon tubes and lights, dark night background, vivid magenta, cyan and purple",
@@ -34,28 +37,68 @@ object ImageGen {
     //  1. Le thème (en français) -> description riche en anglais
     // ---------------------------------------------------------------
 
-    fun buildPrompt(theme: String, styleName: String, key: String, agenda: Boolean): String {
-        val style = STYLES[styleName] ?: STYLES.values.first()
+    /** Styles réels (sans l'option automatique). */
+    private val realStyles get() = STYLES.filterKeys { it != AUTO }
+
+    /** Choix du style sans IA, d'après des mots-clés (secours). */
+    private fun guessStyle(theme: String): String {
+        val t = theme.lowercase()
+        return when {
+            listOf("disco", "80", "techno", "electro", "rave", "neon", "néon", "fluo", "cyber", "house").any { it in t } -> "Néon"
+            listOf("rétro", "retro", "vintage", "années", "50", "60", "70", "rock", "guinguette", "western", "gatsby").any { it in t } -> "Affiche rétro"
+            listOf("enfant", "kids", "anniversaire", "dessin animé", "cartoon", "jeu", "licorne", "bonbon").any { it in t } -> "3D"
+            listOf("chic", "gala", "blanc", "cocktail", "vin", "dîner", "diner", "mariage", "luxe").any { it in t } -> "Photo réaliste"
+            listOf("jardin", "printemps", "fleur", "bohème", "boheme", "pastel", "champêtre", "champetre").any { it in t } -> "Aquarelle"
+            else -> "Illustration"
+        }
+    }
+
+    /** Renvoie (prompt anglais détaillé, nom du style utilisé). */
+    fun buildPrompt(theme: String, styleName: String, key: String, agenda: Boolean): Pair<String, String> {
+        val auto = styleName == AUTO || styleName !in realStyles
         val subject = if (agenda)
             "the background of a vertical 9:16 Instagram story showing a monthly calendar of parties. The middle of the image will be covered by a list, so make the scene work as an atmospheric backdrop"
         else
             "the background of a vertical 9:16 Instagram story announcing a party"
+        val styleRule = if (auto)
+            "First choose the visual style that best fits this theme among: " +
+                realStyles.entries.joinToString("; ") { "${it.key} = ${it.value}" } +
+                ". Answer on two lines exactly: 'STYLE: <style name exactly as written before the = sign>' then 'PROMPT: <the prompt, which must include that style's description>'."
+        else
+            "Visual style: ${realStyles[styleName]}. Answer with the prompt only."
         val system = "You are an expert art director. The user gives a party theme in French. " +
             "Write ONE English prompt for an AI image generator, for $subject. " +
             "Describe a rich, detailed, eye-catching scene that makes the theme instantly recognizable: " +
             "the iconic objects, decor, setting, costumed people or silhouettes, atmosphere, color palette and lighting typical of this theme. " +
             "Be concrete and specific to the theme, never generic. " +
             "The top 30% and bottom 35% of the frame must stay calmer (sky, bokeh, floor, soft gradient) because text will be placed there. " +
-            "Absolutely no text, letters, numbers, logos or signs with writing. " +
-            "Visual style: $style. Answer with the prompt only, maximum 90 words."
-        val llm = try { askLlm(system, "Thème de la soirée : $theme", key) } catch (e: Exception) { null }
-        val cleaned = llm?.trim()?.trim('"')?.replace(Regex("\\s+"), " ")
-        if (!cleaned.isNullOrBlank() && cleaned.length > 30) return cleaned.take(700)
+            "Absolutely no text, letters, numbers, logos or signs with writing. Maximum 90 words for the prompt. " + styleRule
+        val llm = (try { askLlm(system, "Thème de la soirée : $theme", key) } catch (e: Exception) { null })?.trim()
+
+        var chosen = if (auto) guessStyle(theme) else styleName
+        var prompt: String? = null
+        if (!llm.isNullOrBlank()) {
+            if (auto) {
+                val styleLine = Regex("STYLE\\s*:\\s*(.+)", RegexOption.IGNORE_CASE).find(llm)?.groupValues?.get(1)?.trim()
+                realStyles.keys.firstOrNull { k -> styleLine != null && styleLine.contains(k, ignoreCase = true) }?.let { chosen = it }
+                prompt = Regex("PROMPT\\s*:\\s*([\\s\\S]+)", RegexOption.IGNORE_CASE).find(llm)?.groupValues?.get(1)
+                    ?: llm.lines().filterNot { it.trim().startsWith("STYLE", ignoreCase = true) }.joinToString(" ")
+            } else {
+                prompt = llm
+            }
+        }
+        val cleaned = prompt?.trim()?.trim('"')?.replace(Regex("\\s+"), " ")
+        if (!cleaned.isNullOrBlank() && cleaned.length > 30) {
+            // On s'assure que la description du style est bien présente
+            val desc = realStyles[chosen].orEmpty()
+            val withStyle = if (auto && !cleaned.contains(desc.take(20), ignoreCase = true)) "$cleaned, $desc" else cleaned
+            return withStyle.take(800) to chosen
+        }
 
         // Repli si l'IA texte ne répond pas
-        return "Vertical 9:16 party poster background, theme: $theme. " +
+        return ("Vertical 9:16 party poster background, theme: $theme. " +
             "Iconic objects, decor and costumed silhouettes typical of $theme, festive night party atmosphere, " +
-            "calm areas at top and bottom, no text, no letters. $style"
+            "calm areas at top and bottom, no text, no letters. ${realStyles[chosen]}") to chosen
     }
 
     private fun askLlm(system: String, user: String, key: String): String? {
@@ -93,7 +136,11 @@ object ImageGen {
     // ---------------------------------------------------------------
 
     fun generate(theme: String, styleName: String, seed: Int, key: String, model: String, agenda: Boolean = false): Result {
-        val prompt = buildPrompt(theme, styleName, key, agenda)
+        val (prompt, chosen) = buildPrompt(theme, styleName, key, agenda)
+        return fetchImage(prompt, seed, key, model).copy(style = chosen)
+    }
+
+    private fun fetchImage(prompt: String, seed: Int, key: String, model: String): Result {
         val enc = URLEncoder.encode(prompt, "UTF-8").replace("+", "%20")
         val hasKey = key.isNotBlank()
         val url = if (hasKey)
