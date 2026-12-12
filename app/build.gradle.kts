@@ -11,8 +11,8 @@ android {
         applicationId = "fr.soiree.story"
         minSdk = 26
         targetSdk = 35
-        versionCode = 9
-        versionName = "2.7"
+        versionCode = 10
+        versionName = "2.8"
     }
 
     // Clé de signature fixe : chaque nouvelle version s'installe par-dessus l'ancienne

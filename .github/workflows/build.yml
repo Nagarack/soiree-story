@@ -28,6 +28,14 @@ jobs:
       - name: Renommer
         run: cp app/build/outputs/apk/debug/app-debug.apk SoireeStory.apk
 
+      - name: Fichier de version (pour les mises à jour automatiques)
+        run: |
+          VC=$(grep -oP 'versionCode = \K\d+' app/build.gradle.kts)
+          VN=$(grep -oP 'versionName = "\K[^"]+' app/build.gradle.kts)
+          MSG=$(git log -1 --pretty=%s)
+          python3 -c "import json,sys;print(json.dumps({'versionCode':int(sys.argv[1]),'versionName':sys.argv[2],'notes':sys.argv[3]}, ensure_ascii=False))" "$VC" "$VN" "$MSG" > version.json
+          cat version.json
+
       - uses: actions/upload-artifact@v4
         with:
           name: SoireeStory-apk
@@ -38,5 +46,7 @@ jobs:
         with:
           tag_name: latest
           name: SoireeStory (dernière version)
-          files: SoireeStory.apk
+          files: |
+            SoireeStory.apk
+            version.json
           make_latest: true

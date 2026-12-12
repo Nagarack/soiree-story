@@ -150,6 +150,14 @@ class TutorialActivity : Activity() {
             shareText("Je t'envoie Soirée Story, l'appli qui crée les annonces de soirées en story Insta/Facebook 🎉\nTélécharge-la ici (Android) : $APK_URL")
         })
 
+        // ------------------------------------------------------------
+        //  ⑤ Mises à jour
+        // ------------------------------------------------------------
+        val upd = card(root, "⑤  Mises à jour", "Version installée : ${UpdateChecker.currentName(this)}. L'appli vérifie toute seule les nouvelles versions au démarrage et te propose de les installer. Ton agenda et tes réglages sont conservés.")
+        step(upd, 1, "La première fois, Android demande d'autoriser Soirée Story à « installer des applis inconnues » : c'est ce qui lui permet d'installer ses propres mises à jour.")
+        step(upd, 2, "Ensuite, il suffit d'appuyer sur « Mettre à jour » puis sur « Installer ».")
+        upd.addView(actionButton("🔄  Rechercher une mise à jour maintenant") { UpdateChecker.check(this, manual = true) })
+
         // Enregistrer
         root.addView(Button(this).apply {
             text = "Enregistrer et revenir"; textSize = 17f; isAllCaps = false

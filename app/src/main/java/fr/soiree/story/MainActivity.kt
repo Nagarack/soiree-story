@@ -86,6 +86,11 @@ class MainActivity : ShareActivity() {
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        UpdateChecker.check(this)
+    }
+
     private fun loadEvent(ev: SavedEvent) {
         editingId = ev.id
         etTheme.setText(ev.theme)
