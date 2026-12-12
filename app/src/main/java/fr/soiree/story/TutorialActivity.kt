@@ -158,6 +158,16 @@ class TutorialActivity : Activity() {
         step(upd, 2, "Ensuite, il suffit d'appuyer sur « Mettre à jour » puis sur « Installer ».")
         upd.addView(actionButton("🔄  Rechercher une mise à jour maintenant") { UpdateChecker.check(this, manual = true) })
 
+        // ------------------------------------------------------------
+        //  ⑥ Sauvegarde
+        // ------------------------------------------------------------
+        val bak = card(root, "⑥  Sauvegarde de mes réglages", "Les mises à jour conservent automatiquement tes clés, ton App ID et ton agenda. Cette sauvegarde sert seulement si tu désinstalles l'appli ou changes de téléphone.")
+        step(bak, 1, "« Sauvegarder » crée un fichier (par exemple dans Téléchargements ou sur Google Drive) avec tes clés, réglages et soirées.")
+        step(bak, 2, "Sur le nouveau téléphone, installe l'appli puis appuie sur « Restaurer » et choisis ce fichier.")
+        bak.addView(para("Ce fichier contient tes clés personnelles : garde-le pour toi, ne l'envoie à personne.", top = 10, color = ACCENT))
+        bak.addView(actionButton("💾  Sauvegarder mes réglages") { exportBackup() })
+        bak.addView(actionButton("📂  Restaurer une sauvegarde") { importBackup() })
+
         // Enregistrer
         root.addView(Button(this).apply {
             text = "Enregistrer et revenir"; textSize = 17f; isAllCaps = false
@@ -175,6 +185,82 @@ class TutorialActivity : Activity() {
                 finish()
             }
         }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(56)).apply { topMargin = dp(24) })
+    }
+
+    // ------------------------------------------------------------------
+    //  Sauvegarde / restauration (fichier choisi par l'utilisateur)
+    // ------------------------------------------------------------------
+
+    private val reqExport = 51
+    private val reqImport = 52
+
+    private fun exportBackup() {
+        val i = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "application/json"
+            putExtra(Intent.EXTRA_TITLE, "soiree-story-sauvegarde.json")
+        }
+        try { @Suppress("DEPRECATION") startActivityForResult(i, reqExport) } catch (e: Exception) { toast("Impossible d'ouvrir le sélecteur de fichiers") }
+    }
+
+    private fun importBackup() {
+        val i = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "*/*"
+        }
+        try { @Suppress("DEPRECATION") startActivityForResult(i, reqImport) } catch (e: Exception) { toast("Impossible d'ouvrir le sélecteur de fichiers") }
+    }
+
+    @Deprecated("Activity API")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        @Suppress("DEPRECATION")
+        super.onActivityResult(requestCode, resultCode, data)
+        val uri = data?.data ?: return
+        if (resultCode != RESULT_OK) return
+        try {
+            if (requestCode == reqExport) {
+                val o = org.json.JSONObject().put("app", "soiree-story").put("version", 1)
+                val values = org.json.JSONObject()
+                for ((k, v) in prefs.all) {
+                    // l'état technique (vérifs de mise à jour, etc.) n'est pas sauvegardé
+                    if (k.startsWith("upd_")) continue
+                    val entry = org.json.JSONObject()
+                    when (v) {
+                        is String -> entry.put("t", "s").put("v", v)
+                        is Boolean -> entry.put("t", "b").put("v", v)
+                        is Int -> entry.put("t", "i").put("v", v)
+                        is Long -> entry.put("t", "l").put("v", v)
+                        is Float -> entry.put("t", "f").put("v", v.toDouble())
+                        else -> continue
+                    }
+                    values.put(k, entry)
+                }
+                o.put("values", values)
+                contentResolver.openOutputStream(uri, "wt")?.use { it.write(o.toString(2).toByteArray()) }
+                toast("Sauvegarde enregistrée ✔")
+            } else if (requestCode == reqImport) {
+                val text = contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() } ?: return
+                val o = org.json.JSONObject(text)
+                if (o.optString("app") != "soiree-story") { toast("Ce fichier n'est pas une sauvegarde Soirée Story"); return }
+                val values = o.getJSONObject("values")
+                val ed = prefs.edit()
+                for (k in values.keys()) {
+                    val e = values.getJSONObject(k)
+                    when (e.optString("t")) {
+                        "s" -> ed.putString(k, e.getString("v"))
+                        "b" -> ed.putBoolean(k, e.getBoolean("v"))
+                        "i" -> ed.putInt(k, e.getInt("v"))
+                        "l" -> ed.putLong(k, e.getLong("v"))
+                        "f" -> ed.putFloat(k, e.getDouble("v").toFloat())
+                    }
+                }
+                ed.apply()
+                toast("Réglages et agenda restaurés ✔")
+                recreate()
+            }
+        } catch (e: Exception) {
+            toast("Échec : fichier illisible")
+        }
     }
 
     // ------------------------------------------------------------------
