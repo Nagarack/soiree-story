@@ -73,6 +73,14 @@ abstract class ShareActivity : Activity() {
     protected open fun imageVenue(): Pair<String, String> = "" to ""
     /** false = fond dessiné par l'appli, sans image IA (looks classiques de l'agenda). */
     protected open fun wantsAiImage(): Boolean = true
+    /** Retouche l'affiche avant affichage/partage (ex. bandeau « Soirée annulée »). L'original enregistré n'est pas modifié. */
+    protected open fun decorate(poster: Bitmap): Bitmap = poster
+    private var lastRaw: Bitmap? = null
+
+    /** Réaffiche l'aperçu (après un changement de décoration, ex. soirée annulée). */
+    protected fun refreshPreview() {
+        lastRaw?.let { ivPreview.setImageBitmap(decorate(it)) }
+    }
     protected abstract val screenKey: String
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -164,7 +172,9 @@ abstract class ShareActivity : Activity() {
                 progress.visibility = View.GONE
                 btnGenerate.isEnabled = true
                 if (poster == null) { tvStatus.text = "Erreur de mise en page"; return@post }
-                ivPreview.setImageBitmap(poster)
+                lastRaw = poster
+                val shown = decorate(poster)
+                ivPreview.setImageBitmap(shown)
                 actions.visibility = View.VISIBLE
                 showReadyState()
                 scrollToPreview()
@@ -177,7 +187,7 @@ abstract class ShareActivity : Activity() {
                     polKey().isEmpty() && !cf().ok -> "Style : $lastStyle. Image en basse définition (mode gratuit sans clé). Ajoute Cloudflare (gratuit) dans ⚙ pour de meilleures images."
                     else -> "Image HD prête ✔ Style : $lastStyle. Touche-la pour l'aperçu plein écran."
                 }
-                then?.invoke(poster)
+                then?.invoke(shown)
             }
         }
     }
@@ -188,9 +198,11 @@ abstract class ShareActivity : Activity() {
         if (!prepare()) return
         if (wantsAiImage() && bgKey != currentKey()) { generate(force = false, explicit = false, then = action); return }
         val poster = renderPoster(background, seed)
-        ivPreview.setImageBitmap(poster)
+        lastRaw = poster
+        val shown = decorate(poster)
+        ivPreview.setImageBitmap(shown)
         onPosterReady(poster)
-        action(poster)
+        action(shown)
     }
 
     /** Illustration actuelle et sa clé (pour l'enregistrer avec la soirée). */
@@ -201,7 +213,8 @@ abstract class ShareActivity : Activity() {
         if (bg != null && key != null) { background = bg; bgKey = key }
         if (poster != null) {
             previewBox.visibility = View.VISIBLE
-            ivPreview.setImageBitmap(poster)
+            lastRaw = poster
+            ivPreview.setImageBitmap(decorate(poster))
             actions.visibility = View.VISIBLE
             tvStatus.text = "Image enregistrée de cette soirée. Modifie un champ puis « Mettre à jour », ou publie-la telle quelle."
             showReadyState()

@@ -157,8 +157,26 @@ class AgendaActivity : ShareActivity() {
                 setTextColor(0xFFA99BBC.toInt()); textSize = 14f
                 maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END
             })
+            if (ev.cancelled) {
+                texts.addView(TextView(this).apply {
+                    text = "ANNULÉE"; textSize = 11f; setTextColor(0xFFFFFFFF.toInt())
+                    setTypeface(typeface, android.graphics.Typeface.BOLD)
+                    setPadding(dp(8), dp(2), dp(8), dp(2))
+                    background = android.graphics.drawable.GradientDrawable().apply { setColor(0xFFE5243B.toInt()); cornerRadius = 8 * d }
+                }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(4) })
+                (texts.getChildAt(1) as TextView).paintFlags = (texts.getChildAt(1) as TextView).paintFlags or android.graphics.Paint.STRIKE_THRU_TEXT_FLAG
+                thumbBox.alpha = 0.45f
+                texts.alpha = 0.8f
+            }
             row.addView(texts, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-            row.addView(TextView(this).apply { text = "›"; textSize = 26f; setTextColor(0xFFFF3D7F.toInt()) })
+            val menuBtn = TextView(this).apply {
+                text = "⋮"; textSize = 24f; gravity = Gravity.CENTER
+                setTextColor(0xFFA99BBC.toInt()); isClickable = true
+                contentDescription = "Options de la soirée"
+            }
+            row.addView(menuBtn, LinearLayout.LayoutParams(dp(40), dp(56)))
+            menuBtn.setOnClickListener { showEventMenu(it, ev) }
+            row.setOnLongClickListener { showEventMenu(menuBtn, ev); true }
 
             row.setOnClickListener { openEvent(ev) }
             val lp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
@@ -167,12 +185,42 @@ class AgendaActivity : ShareActivity() {
         }
     }
 
+    private fun showEventMenu(anchor: android.view.View, ev: SavedEvent) {
+        val pm = android.widget.PopupMenu(this, anchor)
+        pm.menu.add(0, 1, 0, "✏  Modifier")
+        pm.menu.add(0, 2, 1, if (ev.cancelled) "↩  Rétablir la soirée" else "🚫  Marquer comme annulée")
+        pm.menu.add(0, 3, 2, "🗑  Supprimer")
+        pm.setOnMenuItemClickListener { item ->
+            when (item.itemId) {
+                1 -> startActivity(Intent(this, MainActivity::class.java).putExtra(MainActivity.EXTRA_EVENT_ID, ev.id))
+                2 -> {
+                    EventStore.setCancelled(this, ev.id, !ev.cancelled)
+                    refresh()
+                    toast(if (ev.cancelled) "Soirée rétablie ✔" else "Soirée marquée annulée. Ouvre-la pour repartager l'affiche barrée.")
+                }
+                3 -> confirmDelete(ev)
+            }
+            true
+        }
+        pm.show()
+    }
+
+    private fun confirmDelete(ev: SavedEvent) {
+        AlertDialog.Builder(this)
+            .setTitle("Supprimer cette soirée ?")
+            .setMessage(ev.displayTitle() + " — " + Fmt.longDate(ev.time) + "\nElle sera retirée de l'agenda avec son image.")
+            .setPositiveButton("Supprimer") { _, _ -> EventStore.delete(this, ev.id); refresh(); toast("Soirée supprimée") }
+            .setNegativeButton("Annuler", null)
+            .show()
+    }
+
     /** Aperçu plein écran de l'image de la soirée, avec Repartager / Modifier / Supprimer. */
     private fun openEvent(ev: SavedEvent) {
         val edit = { startActivity(Intent(this, MainActivity::class.java).putExtra(MainActivity.EXTRA_EVENT_ID, ev.id)) }
         val ctx = applicationContext
         kotlin.concurrent.thread {
-            val poster = EventStore.loadPoster(ctx, ev.id)
+            val raw = EventStore.loadPoster(ctx, ev.id)
+            val poster = if (raw != null && ev.cancelled) PosterRenderer.stampCancelled(raw) else raw
             main.post {
                 if (poster == null) {
                     toast("Pas encore d'image pour cette soirée : génère-la")
@@ -182,10 +230,10 @@ class AgendaActivity : ShareActivity() {
                 StoryPreview.show(
                     this, poster,
                     backLabel = "✏  Modifier",
-                    publishLabel = "🔁  Repartager",
                     onBack = edit,
                     title = ev.displayTitle() + " · " + Fmt.longDate(ev.time),
                     onDelete = { EventStore.delete(this, ev.id); refresh(); toast("Soirée supprimée") },
+                    publishLabel = if (ev.cancelled) "📢  Annoncer l'annulation" else "🔁  Repartager",
                 ) { publishPoster(poster) }
             }
         }
@@ -220,6 +268,7 @@ class AgendaActivity : ShareActivity() {
                 dayNum = Fmt.dayNum(it.time),
                 title = it.displayTitle(),
                 info = Fmt.hour(it.time) + " · " + it.place,
+                cancelled = it.cancelled,
             )
         }
         return true

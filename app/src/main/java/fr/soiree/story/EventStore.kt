@@ -16,6 +16,7 @@ data class SavedEvent(
     val title: String,
     val place: String,
     val details: String,
+    val cancelled: Boolean = false,
 ) {
     fun displayTitle(): String = title.ifBlank { theme }
 
@@ -62,6 +63,7 @@ object EventStore {
                 title = o.optString("title"),
                 place = o.optString("place"),
                 details = o.optString("details"),
+                cancelled = o.optBoolean("cancelled", false),
             )
         }
         return out.sortedBy { it.time }
@@ -82,6 +84,11 @@ object EventStore {
     fun save(ctx: Context, e: SavedEvent) {
         val list = all(ctx).filter { it.id != e.id } + e
         write(ctx, list)
+    }
+
+    fun setCancelled(ctx: Context, id: Long, cancelled: Boolean) {
+        val e = get(ctx, id) ?: return
+        save(ctx, e.copy(cancelled = cancelled))
     }
 
     fun delete(ctx: Context, id: Long) {
@@ -140,6 +147,7 @@ object EventStore {
             arr.put(JSONObject().apply {
                 put("id", it.id); put("time", it.time); put("theme", it.theme)
                 put("title", it.title); put("place", it.place); put("details", it.details)
+                put("cancelled", it.cancelled)
             })
         }
         prefs(ctx).edit().putString(KEY, arr.toString()).apply()

@@ -33,6 +33,7 @@ class MainActivity : ShareActivity() {
     private var dateSet = false
     private var timeSet = false
     private var editingId: Long? = null
+    private var cancelled = false
 
     /** Copie des champs prise au moment de générer (lue depuis un autre fil). */
     @Volatile private var party: Party? = null
@@ -78,6 +79,26 @@ class MainActivity : ShareActivity() {
         }
         findViewById<Button>(R.id.btnNew).setOnClickListener(newParty)
         findViewById<Button>(R.id.btnNewParty).apply { visibility = View.VISIBLE; setOnClickListener(newParty) }
+        findViewById<android.widget.CheckBox>(R.id.cbCancelled).setOnCheckedChangeListener { _, checked ->
+            if (checked == cancelled) return@setOnCheckedChangeListener
+            cancelled = checked
+            editingId?.let { EventStore.setCancelled(this, it, checked) }
+            refreshPreview()
+            toast(if (checked) "Soirée marquée annulée : publie l'affiche pour prévenir" else "Soirée rétablie ✔")
+        }
+        findViewById<Button>(R.id.btnDelete).setOnClickListener {
+            val id = editingId ?: return@setOnClickListener
+            android.app.AlertDialog.Builder(this)
+                .setTitle("Supprimer cette soirée ?")
+                .setMessage("Elle sera retirée de l'agenda avec son image.")
+                .setPositiveButton("Supprimer") { _, _ ->
+                    EventStore.delete(this, id)
+                    toast("Soirée supprimée")
+                    newParty.onClick(findViewById(R.id.btnNew))
+                }
+                .setNegativeButton("Annuler", null)
+                .show()
+        }
         findViewById<Button>(R.id.btnSettings).setOnClickListener { openSettings() }
         findViewById<Button>(R.id.btnAgenda).setOnClickListener {
             startActivity(Intent(this, AgendaActivity::class.java))
@@ -117,6 +138,9 @@ class MainActivity : ShareActivity() {
         tvTime.text = Fmt.hour(ev.time)
         findViewById<TextView>(R.id.tvHeader).text = ev.displayTitle()
         findViewById<TextView>(R.id.tvSub).text = "Dans ton agenda · " + Fmt.longDate(ev.time)
+        cancelled = ev.cancelled
+        findViewById<android.widget.CheckBox>(R.id.cbCancelled).isChecked = ev.cancelled
+        findViewById<View>(R.id.cardStatus).visibility = View.VISIBLE
         val bg = EventStore.loadBackground(this, ev.id)
         restoreImages(EventStore.loadPoster(this, ev.id), bg?.first, bg?.second)
     }
@@ -289,6 +313,9 @@ class MainActivity : ShareActivity() {
      * Chaque image générée ajoute (ou met à jour) la soirée dans l'agenda,
      * avec son affiche et son illustration.
      */
+    override fun decorate(poster: Bitmap): Bitmap =
+        if (cancelled) PosterRenderer.stampCancelled(poster) else poster
+
     override fun onPosterReady(poster: Bitmap) {
         val p = party ?: return
         val isNew = editingId == null
@@ -301,7 +328,9 @@ class MainActivity : ShareActivity() {
             title = p.title,
             place = p.place,
             details = p.details,
+            cancelled = cancelled,
         ))
+        findViewById<View>(R.id.cardStatus).visibility = View.VISIBLE
         val (bg, key) = currentBackground()
         val ctx = applicationContext
         kotlin.concurrent.thread { EventStore.saveImages(ctx, id, poster, bg, key) }

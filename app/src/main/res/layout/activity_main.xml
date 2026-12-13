@@ -251,6 +251,39 @@
                     android:minLines="2" />
             </LinearLayout>
 
+            <!-- Carte : statut (visible pour une soirée déjà dans l'agenda) -->
+            <LinearLayout
+                android:id="@+id/cardStatus"
+                style="@style/Card"
+                android:visibility="gone">
+
+                <TextView style="@style/CardTitle" android:text="📌  Statut" />
+
+                <CheckBox
+                    android:id="@+id/cbCancelled"
+                    android:layout_width="match_parent"
+                    android:layout_height="48dp"
+                    android:buttonTint="@color/accent"
+                    android:text="Soirée annulée"
+                    android:textColor="@color/ink"
+                    android:textSize="16sp" />
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="L'affiche reçoit un bandeau « Soirée annulée » : publie-la pour prévenir tout le monde."
+                    android:textColor="@color/muted"
+                    android:textSize="13sp" />
+
+                <Button
+                    android:id="@+id/btnDelete"
+                    style="@style/BtnSecondary"
+                    android:layout_width="match_parent"
+                    android:layout_marginTop="12dp"
+                    android:text="🗑  Supprimer de l'agenda"
+                    android:textColor="#FF6B7D" />
+            </LinearLayout>
+
             <include layout="@layout/poster_section" />
         </LinearLayout>
     </ScrollView>

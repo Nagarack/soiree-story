@@ -43,7 +43,7 @@ enum class AgendaLook(val label: String, val ai: Boolean) {
 }
 
 /** Une ligne de l'agenda. */
-data class AgendaItem(val dayAbbr: String, val dayNum: String, val title: String, val info: String)
+data class AgendaItem(val dayAbbr: String, val dayNum: String, val title: String, val info: String, val cancelled: Boolean = false)
 
 object PosterRenderer {
     const val W = 1080
@@ -394,8 +394,11 @@ object PosterRenderer {
             val tw = r.right - 24f - tx
             rowTitleP.textSize = min(64f, rowH * 0.3f)
             rowInfoP.textSize = min(42f, rowH * 0.2f)
+            rowTitleP.isStrikeThruText = item.cancelled
+            rowTitleP.alpha = if (item.cancelled) 150 else 255
             val t = TextUtils.ellipsize(item.title.uppercase(FR), rowTitleP, tw, TextUtils.TruncateAt.END).toString()
-            val inf = TextUtils.ellipsize(item.info, rowInfoP, tw, TextUtils.TruncateAt.END).toString()
+            rowInfoP.color = if (item.cancelled) 0xFFFF5A6E.toInt() else sub
+            val inf = TextUtils.ellipsize(if (item.cancelled) "ANNULÉE · " + item.info else item.info, rowInfoP, tw, TextUtils.TruncateAt.END).toString()
             val blockH = rowTitleP.textSize + 12f + rowInfoP.textSize
             val top = y + (rowH - blockH) / 2f
             c.drawText(t, tx, top + rowTitleP.textSize * 0.85f, rowTitleP)
@@ -409,6 +412,29 @@ object PosterRenderer {
             }
             c.drawText("+ $extra autre" + (if (extra > 1) "s soirées" else " soirée"), MARGIN, y + 46f, p)
         }
+        return out
+    }
+
+    /** Ajoute un grand bandeau rouge « SOIRÉE ANNULÉE » sur une affiche (sans modifier l'originale). */
+    fun stampCancelled(src: Bitmap): Bitmap {
+        val out = src.copy(Bitmap.Config.ARGB_8888, true)
+        val c = Canvas(out)
+        val w = out.width.toFloat(); val h = out.height.toFloat()
+        c.drawRect(0f, 0f, w, h, Paint().apply { color = 0x66000000 })
+        c.save()
+        c.rotate(-14f, w / 2, h / 2)
+        val bandH = w * 0.2f
+        c.drawRect(-w, h / 2 - bandH / 2, 2 * w, h / 2 + bandH / 2, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xF2E5243B.toInt() })
+        val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x99FFFFFF.toInt(); strokeWidth = w * 0.006f }
+        c.drawLine(-w, h / 2 - bandH * 0.38f, 2 * w, h / 2 - bandH * 0.38f, line)
+        c.drawLine(-w, h / 2 + bandH * 0.38f, 2 * w, h / 2 + bandH * 0.38f, line)
+        val tp = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.WHITE; textAlign = Paint.Align.CENTER
+            typeface = Typeface.create("sans-serif-condensed", Typeface.BOLD)
+            textSize = w * 0.105f; letterSpacing = 0.06f
+        }
+        c.drawText("SOIRÉE ANNULÉE", w / 2, h / 2 + tp.textSize * 0.36f, tp)
+        c.restore()
         return out
     }
 
