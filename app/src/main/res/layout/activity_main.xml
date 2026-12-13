@@ -59,7 +59,7 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="2dp"
             android:layout_marginBottom="18dp"
-            android:text="Ton annonce de soirée en story, en un clic."
+            android:text="Ton annonce de soirée en story, en un clic"
             android:textColor="@color/muted"
             android:textSize="15sp" />
 
@@ -91,7 +91,7 @@
             android:layout_marginTop="6dp"
             android:layout_marginBottom="18dp"
             android:gravity="center"
-            android:text="Ex : « Soirée pirates samedi 20 décembre à 21 h au V and B de Plan-de-Campagne, dress code pirate, entrée gratuite »"
+            android:text="Dis par exemple : « Soirée pirates samedi à 21 h au V and B, dress code pirate »"
             android:textColor="@color/muted"
             android:textSize="13sp" />
 

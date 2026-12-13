@@ -5,10 +5,12 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Bundle
 import android.text.InputType
 import android.view.Gravity
+import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
 import android.widget.EditText
@@ -17,7 +19,11 @@ import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 
-/** Tutoriel + réglages : clé Pollinations, Facebook App ID, partage de l'appli. */
+/**
+ * Réglages : un résumé en haut, puis des sections repliables.
+ * Les explications détaillées sont cachées derrière « Comment faire ? ».
+ * Tout s'enregistre automatiquement.
+ */
 class TutorialActivity : Activity() {
 
     companion object {
@@ -26,224 +32,345 @@ class TutorialActivity : Activity() {
         private const val MUTED = 0xFFA99BBC.toInt()
         private const val ACCENT = 0xFFFF3D7F.toInt()
         private const val OK = 0xFF4ADE80.toInt()
+        private const val WARN = 0xFFFFC93D.toInt()
+        private const val CARD = 0xFF211A2E.toInt()
+        private const val LINE = 0xFF3A2F4D.toInt()
     }
 
     private val prefs by lazy { getSharedPreferences("soiree", MODE_PRIVATE) }
     private var density = 1f
     private fun dp(v: Int) = (v * density).toInt()
+    private var skipSave = false
+
+    private lateinit var etFb: EditText
+    private lateinit var etAcc: EditText
+    private lateinit var etTok: EditText
+    private lateinit var etPol: EditText
+    private lateinit var etModel: EditText
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         density = resources.displayMetrics.density
         prefs.edit().putBoolean("settings_seen_v2", true).apply()
+        build()
+    }
 
+    override fun onPause() {
+        super.onPause()
+        saveAll()
+    }
+
+    private fun saveAll() {
+        if (skipSave || !::etFb.isInitialized) return
+        prefs.edit()
+            .putString("fb_app_id", etFb.text.toString().filter { it.isDigit() })
+            .putString("cf_account", etAcc.text.toString().trim())
+            .putString("cf_token", etTok.text.toString().trim())
+            .putString("pol_key", etPol.text.toString().trim())
+            .putString("pol_model", etModel.text.toString().trim().ifBlank { "flux" })
+            .apply()
+    }
+
+    private fun fbOk() = prefs.getString("fb_app_id", "").orEmpty().isNotBlank()
+    private fun imagesOk() = Keys.builtInCf ||
+        (prefs.getString("cf_account", "").orEmpty().length == 32 && prefs.getString("cf_token", "").orEmpty().isNotBlank())
+
+    // ==================================================================
+    //  Construction de l'écran
+    // ==================================================================
+
+    private fun build() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(20), dp(20), dp(20), dp(40))
+            setPadding(dp(20), dp(16), dp(20), dp(40))
         }
         setContentView(ScrollView(this).apply { addView(root) })
 
-        // En-tête
+        // ---- En-tête
         val head = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         head.addView(Button(this).apply {
             text = "‹"; textSize = 24f; setTextColor(INK)
             setBackgroundResource(R.drawable.btn_secondary); stateListAnimator = null
             setOnClickListener { finish() }
-        }, LinearLayout.LayoutParams(dp(48), dp(48)).apply { marginEnd = dp(12) })
+        }, LinearLayout.LayoutParams(dp(44), dp(44)).apply { marginEnd = dp(12) })
         head.addView(TextView(this).apply {
-            text = "Tutoriel & réglages"; textSize = 28f; setTextColor(INK)
+            text = "Réglages"; textSize = 28f; setTextColor(INK)
             typeface = Typeface.create("sans-serif-condensed", Typeface.BOLD)
         })
         root.addView(head)
-        root.addView(para((if (Keys.builtInCf) "Les images IA sont déjà configurées. Il ne te reste qu'à ajouter ton App ID Facebook (③) pour publier directement en story." else "Quelques codes gratuits rendent l'appli bien meilleure. Suis les étapes : les boutons ouvrent directement les bonnes pages, et « Coller » enregistre tout seul."), top = 10))
 
-        // ------------------------------------------------------------
-        //  ① Cloudflare (recommandé, gratuit)
-        // ------------------------------------------------------------
-        val cf = card(root, "①  Cloudflare Workers AI (recommandé)",
-            if (Keys.builtInCf) "✅ Déjà intégré à l'appli : rien à faire ! Les étapes ci-dessous servent seulement si tu veux utiliser ton propre compte Cloudflare."
-            else "100 % gratuit, sans carte bancaire : environ 230 images IA par jour, de bonne qualité et fidèles au thème. Il faut deux codes : ton Account ID et un jeton.")
-        step(cf, 1, "Crée un compte gratuit Cloudflare (e-mail + mot de passe), puis confirme ton adresse e-mail.")
-        cf.addView(linkButton("🌐  Créer un compte Cloudflare", "https://dash.cloudflare.com/sign-up"))
-        step(cf, 2, "Ouvre la page Workers AI du tableau de bord. Ton « Account ID » (32 caractères) y est affiché avec un bouton pour le copier. Il apparaît aussi dans l'adresse de la page : dash.cloudflare.com/<Account ID>/… Tu peux copier l'adresse entière, l'appli trouvera l'ID.")
-        cf.addView(linkButton("🌐  Ouvrir Workers AI", "https://dash.cloudflare.com/?to=/:account/ai/workers-ai"))
-        val cfAccStatus = status(cf)
-        val etAcc = field(cf, "Account ID (32 caractères)", prefs.getString("cf_account", "").orEmpty())
-        fun refreshAcc() = if (etAcc.text.isBlank() && Keys.builtInCf) setStatus(cfAccStatus, true, "Account ID intégré à l'appli ✔", "")
-            else setStatus(cfAccStatus, etAcc.text.length == 32, "Account ID enregistré ✔", "Pas encore d'Account ID")
-        pasteRow(cf, etAcc, "📋  Coller l'Account ID") { v ->
-            val id = Regex("[0-9a-f]{32}").find(v.lowercase())?.value ?: v
-            if (id != v) etAcc.setText(id)
-            if (id.length != 32) toast("Un Account ID fait 32 caractères (chiffres et lettres a à f), vérifie")
-            prefs.edit().putString("cf_account", id).apply(); refreshAcc()
+        // ---- Résumé
+        val summary = box(root, top = 18)
+        summaryRow(summary, "🎨", "Images IA", if (imagesOk()) "Prêtes" else "À configurer", imagesOk())
+        divider(summary)
+        summaryRow(summary, "📲", "Stories directes", if (fbOk()) "Prêtes" else "À configurer", fbOk())
+        divider(summary)
+        summaryRow(summary, "🔄", "Version ${UpdateChecker.currentName(this)}", "Vérifier", true, link = true) {
+            UpdateChecker.check(this, manual = true)
         }
-        refreshAcc()
-        step(cf, 3, "Crée un jeton d'API : « Create Token » → modèle « Workers AI » → « Use template » → « Continue to summary » → « Create Token ».")
-        cf.addView(linkButton("🌐  Ouvrir les jetons d'API", "https://dash.cloudflare.com/profile/api-tokens"))
-        step(cf, 4, "Copie le jeton (il n'est affiché qu'une seule fois) et colle-le ici.")
-        val cfTokStatus = status(cf)
-        val etTok = field(cf, "Jeton Cloudflare", prefs.getString("cf_token", "").orEmpty())
-        fun refreshTok() = if (etTok.text.isBlank() && Keys.builtInCf) setStatus(cfTokStatus, true, "Jeton intégré à l'appli ✔ Cloudflare est prêt.", "")
-            else setStatus(cfTokStatus, etTok.text.length >= 30, "Jeton enregistré ✔ Cloudflare sera utilisé en priorité.", "Pas encore de jeton")
-        pasteRow(cf, etTok, "📋  Coller le jeton") { v ->
-            prefs.edit().putString("cf_token", v).apply(); refreshTok()
-        }
-        refreshTok()
-        if (!Keys.builtInCf) cf.addView(para("Ton jeton est personnel : ne le donne pas.", top = 10, color = ACCENT))
 
-        // ------------------------------------------------------------
-        //  ② Pollinations (optionnel)
-        // ------------------------------------------------------------
-        val pol = card(root, "②  Clé Pollinations (optionnel)", "Moteur de secours. Les images HD (1080×1920) demandent du crédit Pollinations : gratuit via les « Quests » du site, ou payant (1 € ≈ des milliers d'images). Sans clé ni Cloudflare : petites images, une par minute.")
-        step(pol, 1, "Ouvre la page des clés Pollinations.")
-        pol.addView(linkButton("🌐  Ouvrir enter.pollinations.ai/keys", "https://enter.pollinations.ai/keys"))
-        step(pol, 2, "Connecte-toi avec « Sign in with GitHub » ou « Sign in with Google ». C'est gratuit, sans carte bancaire.")
-        step(pol, 3, "Crée une nouvelle clé de type « Secret Key » (elle commence par sk_). Nomme-la « Soirée Story ». Si on te demande des permissions, autorise les images et le texte.")
-        step(pol, 4, "Copie la clé (bouton copier à côté). Elle n'est souvent affichée en entier qu'une seule fois.")
-        step(pol, 5, "Reviens ici et appuie sur « Coller ma clé ».")
-        val polStatus = status(pol)
-        val etPol = field(pol, "sk_…", prefs.getString("pol_key", "").orEmpty())
-        fun refreshPol() = if (etPol.text.isBlank() && Keys.builtInPol) setStatus(polStatus, true, "Clé intégrée à l'appli ✔ Rien à faire.", "")
-            else setStatus(polStatus, etPol.text.isNotBlank(), "Clé enregistrée ✔ Les images seront en HD.", "Pas encore de clé")
-        pasteRow(pol, etPol) { v ->
-            if (!v.startsWith("sk_") && !v.startsWith("pk_")) toast("Ça ne ressemble pas à une clé Pollinations (sk_… ou pk_…), vérifie")
-            prefs.edit().putString("pol_key", v).apply(); refreshPol()
+        // ---- Stories directes (Facebook App ID)
+        val fb = section(root, "📲", "Stories directes",
+            if (fbOk()) "App ID Facebook enregistré ✔" else "Ajoute ton App ID Facebook",
+            fbOk(), expanded = !fbOk())
+        fb.addView(text("Meta demande un « App ID » gratuit pour ouvrir directement l'écran Story d'Instagram et de Facebook. Sans lui, tu choisis « Story » toi-même au moment de publier."))
+        etFb = fieldRow(fb, "App ID (chiffres)", prefs.getString("fb_app_id", "").orEmpty(), number = true) { v ->
+            v.filter { it.isDigit() }.also { if (it.isEmpty()) toast("Un App ID ne contient que des chiffres") }
         }
-        refreshPol()
-        pol.addView(para("Option : modèle d'image. Laisse « flux » (gratuit). « gptimage » ou « seedream » sont plus fidèles mais consomment des crédits Pollinations.", top = 14))
-        val etModel = field(pol, "flux", prefs.getString("pol_model", "flux").orEmpty())
-        if (!Keys.builtInPol) pol.addView(para("Ta clé est personnelle : ne la donne pas.", top = 10, color = ACCENT))
-
-        // ------------------------------------------------------------
-        //  ② Facebook App ID
-        // ------------------------------------------------------------
-        val fb = card(root, "③  Facebook App ID", "Meta exige un « App ID » pour ouvrir directement l'écran Story d'Instagram et de Facebook. Sans lui, tu passes par le partage classique et tu choisis « Story » toi-même.")
-        step(fb, 1, "Si tu n'as jamais utilisé Meta for Developers, inscris-toi d'abord comme développeur avec ton compte Facebook (gratuit, il faut confirmer ton téléphone ou ton e-mail).")
-        fb.addView(linkButton("🌐  S'inscrire sur Meta for Developers", "https://developers.facebook.com/async/registration/"))
-        step(fb, 2, "Ouvre la création d'application.")
-        fb.addView(linkButton("🌐  Créer une app Meta", "https://developers.facebook.com/apps/creation/"))
-        step(fb, 3, "Nom de l'app : « Soirée Story », puis ton e-mail de contact. Appuie sur « Suivant ».")
-        step(fb, 4, "Cas d'utilisation : choisis « Autre » (Other), ou crée l'app sans cas d'utilisation. Pas besoin de permissions particulières. Si on te propose de relier un portfolio business, tu peux généralement passer cette étape.")
-        step(fb, 5, "Valide la création. Le numéro « ID de l'app » (App ID) s'affiche en haut du tableau de bord, ou dans Paramètres de l'app → Général.")
-        fb.addView(linkButton("🌐  Voir mes apps Meta", "https://developers.facebook.com/apps/"))
-        step(fb, 6, "Copie ce numéro (que des chiffres) et appuie sur « Coller ma clé ».")
-        val fbStatus = status(fb)
-        val etFb = field(fb, "App ID (ex : 1234567890123456)", prefs.getString("fb_app_id", "").orEmpty(), number = true)
-        fun refreshFb() = setStatus(fbStatus, etFb.text.isNotBlank(), "App ID enregistré ✔ Les stories s'ouvriront directement.", "Pas encore d'App ID")
-        pasteRow(fb, etFb) { v ->
-            val digits = v.filter { it.isDigit() }
-            if (digits != v) etFb.setText(digits)
-            prefs.edit().putString("fb_app_id", digits).apply(); refreshFb()
-        }
-        refreshFb()
-        fb.addView(para("Bon à savoir : l'App ID n'est pas secret. Tes amis peuvent utiliser le même que toi, il suffit de le leur envoyer.", top = 10))
-        fb.addView(actionButton("📤  Envoyer mon App ID à un ami") {
-            val id = etFb.text.toString().trim()
-            if (id.isEmpty()) toast("Enregistre d'abord ton App ID") else
-                shareText("App ID pour Soirée Story (à coller dans Tutoriel & réglages → ③) : $id")
+        howTo(fb, listOf(
+            "Inscris-toi sur Meta for Developers avec ton compte Facebook (gratuit)." to ("S'inscrire" to "https://developers.facebook.com/async/registration/"),
+            "Crée une app : nom « Soirée Story », ton e-mail, cas d'utilisation « Autre ». Passe l'étape du portfolio business si elle est proposée." to ("Créer une app" to "https://developers.facebook.com/apps/creation/"),
+            "Copie le numéro « ID de l'app » en haut du tableau de bord (ou Paramètres → Général), puis appuie sur « Coller » ci-dessus." to ("Mes apps" to "https://developers.facebook.com/apps/"),
+        ))
+        fb.addView(smallLink("Envoyer mon App ID à un ami") {
+            saveAll()
+            val id = prefs.getString("fb_app_id", "").orEmpty()
+            if (id.isEmpty()) toast("Enregistre d'abord ton App ID") else shareText("App ID pour Soirée Story (Réglages → Stories directes) : $id")
         })
 
-        // ------------------------------------------------------------
-        //  ③ Partager l'appli
-        // ------------------------------------------------------------
-        val share = card(root, "④  Partager l'appli à tes amis", "Soirée Story fonctionne sur Android (pas sur iPhone).")
-        step(share, 1, "Envoie-leur le lien de téléchargement avec le bouton ci-dessous (WhatsApp, SMS, Messenger…).")
-        step(share, 2, "Sur leur téléphone, ils ouvrent le fichier téléchargé et acceptent « Autoriser les applis de cette source ».")
-        step(share, 3, "Les images IA sont déjà configurées dans l'appli. Ils doivent seulement ajouter leur propre App ID Facebook (③) pour ouvrir directement les stories.")
-        step(share, 4, "Mises à jour : ouvrir le même lien et installer par-dessus. Leur agenda est conservé.")
-        share.addView(actionButton("📤  Envoyer le lien de l'appli") {
-            shareText("Je t'envoie Soirée Story, l'appli qui crée les annonces de soirées en story Insta/Facebook 🎉\nTélécharge-la ici (Android) : $APK_URL")
+        // ---- Images IA
+        val img = section(root, "🎨", "Images IA",
+            when {
+                Keys.builtInCf -> "Déjà configurées ✔ Rien à faire"
+                imagesOk() -> "Cloudflare configuré ✔"
+                else -> "Configure Cloudflare (gratuit)"
+            }, imagesOk(), expanded = !imagesOk())
+        val advanced: LinearLayout
+        if (Keys.builtInCf) {
+            img.addView(text("Les images sont générées avec les clés intégrées à l'appli. Tu n'as rien à saisir."))
+            advanced = collapsible(img, "Utiliser mon propre compte (avancé)")
+        } else {
+            img.addView(text("Cloudflare Workers AI est gratuit, sans carte bancaire : environ 230 images par jour."))
+            advanced = img
+        }
+        label(advanced, "Cloudflare · Account ID")
+        etAcc = fieldRow(advanced, if (Keys.builtInCf) "Clé intégrée utilisée" else "32 caractères", prefs.getString("cf_account", "").orEmpty()) { v ->
+            (Regex("[0-9a-f]{32}").find(v.lowercase())?.value ?: v).also { if (it.length != 32) toast("Un Account ID fait 32 caractères, vérifie") }
+        }
+        label(advanced, "Cloudflare · Jeton d'API")
+        etTok = fieldRow(advanced, if (Keys.builtInCf) "Clé intégrée utilisée" else "cfut_…", prefs.getString("cf_token", "").orEmpty()) { it }
+        howTo(advanced, listOf(
+            "Crée un compte Cloudflare gratuit et confirme ton e-mail." to ("Créer un compte" to "https://dash.cloudflare.com/sign-up"),
+            "Ouvre Workers AI : l'Account ID y est affiché. Tu peux aussi copier l'adresse de la page, l'appli y trouvera l'ID." to ("Workers AI" to "https://dash.cloudflare.com/?to=/:account/ai/workers-ai"),
+            "Jetons d'API → « Create Token » → modèle « Workers AI » → « Use template » → « Continue to summary » → « Create Token ». Copie le jeton (affiché une seule fois)." to ("Jetons d'API" to "https://dash.cloudflare.com/profile/api-tokens"),
+        ))
+        label(advanced, "Pollinations · Clé (secours, optionnel)", top = 16)
+        etPol = fieldRow(advanced, if (Keys.builtInPol) "Clé intégrée utilisée" else "sk_…", prefs.getString("pol_key", "").orEmpty()) { it }
+        advanced.addView(smallLink("Ouvrir enter.pollinations.ai/keys") { open("https://enter.pollinations.ai/keys") })
+        label(advanced, "Modèle Pollinations", top = 12)
+        etModel = fieldRow(advanced, "flux", prefs.getString("pol_model", "flux").orEmpty(), paste = false) { it }
+        advanced.addView(text("Laisse « flux ». « gptimage » ou « seedream » sont plus fidèles mais consomment du crédit Pollinations.", size = 13f))
+
+        // ---- Partager l'appli
+        val share = section(root, "👥", "Partager l'appli", "Envoie le lien à tes amis (Android)", true)
+        share.addView(text("Les images IA marchent dès l'installation. Tes amis n'auront qu'à ajouter leur propre App ID Facebook pour les stories directes."))
+        share.addView(button("📤  Envoyer le lien de l'appli", primary = true) {
+            shareText("Je t'envoie Soirée Story, l'appli qui crée les annonces de soirées en story Insta/Facebook 🎉\nTélécharge-la ici (Android) : $APK_URL\nÀ l'ouverture du fichier, accepte « Autoriser les applis de cette source ».")
         })
 
-        // ------------------------------------------------------------
-        //  ⑤ Mises à jour
-        // ------------------------------------------------------------
-        val upd = card(root, "⑤  Mises à jour", "Version installée : ${UpdateChecker.currentName(this)}. L'appli vérifie toute seule les nouvelles versions au démarrage et te propose de les installer. Ton agenda et tes réglages sont conservés.")
-        step(upd, 1, "La première fois, Android demande d'autoriser Soirée Story à « installer des applis inconnues » : c'est ce qui lui permet d'installer ses propres mises à jour.")
-        step(upd, 2, "Ensuite, il suffit d'appuyer sur « Mettre à jour » puis sur « Installer ».")
-        upd.addView(actionButton("🔄  Rechercher une mise à jour maintenant") { UpdateChecker.check(this, manual = true) })
+        // ---- Sauvegarde
+        val bak = section(root, "💾", "Sauvegarde", "Clés, réglages et agenda dans un fichier", true)
+        bak.addView(text("Les mises à jour gardent déjà tout. Ce fichier sert si tu désinstalles l'appli ou changes de téléphone. Il contient tes clés : garde-le pour toi."))
+        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        row.addView(button("Sauvegarder") { exportBackup() }, LinearLayout.LayoutParams(0, dp(48), 1f).apply { marginEnd = dp(8); topMargin = dp(12) })
+        row.addView(button("Restaurer") { importBackup() }, LinearLayout.LayoutParams(0, dp(48), 1f).apply { topMargin = dp(12) })
+        bak.addView(row)
 
-        // ------------------------------------------------------------
-        //  ⑥ Sauvegarde
-        // ------------------------------------------------------------
-        val bak = card(root, "⑥  Sauvegarde de mes réglages", "Les mises à jour conservent automatiquement tes clés, ton App ID et ton agenda. Cette sauvegarde sert seulement si tu désinstalles l'appli ou changes de téléphone.")
-        step(bak, 1, "« Sauvegarder » crée un fichier (par exemple dans Téléchargements ou sur Google Drive) avec tes clés, réglages et soirées.")
-        step(bak, 2, "Sur le nouveau téléphone, installe l'appli puis appuie sur « Restaurer » et choisis ce fichier.")
-        bak.addView(para("Ce fichier contient tes clés personnelles : garde-le pour toi, ne l'envoie à personne.", top = 10, color = ACCENT))
-        bak.addView(actionButton("💾  Sauvegarder mes réglages") { exportBackup() })
-        bak.addView(actionButton("📂  Restaurer une sauvegarde") { importBackup() })
-
-        // Enregistrer
-        root.addView(Button(this).apply {
-            text = "Enregistrer et revenir"; textSize = 17f; isAllCaps = false
-            setTextColor(0xFFFFFFFF.toInt()); setTypeface(typeface, Typeface.BOLD)
-            setBackgroundResource(R.drawable.btn_primary); stateListAnimator = null
-            setOnClickListener {
-                prefs.edit()
-                    .putString("cf_account", etAcc.text.toString().trim())
-                    .putString("cf_token", etTok.text.toString().trim())
-                    .putString("pol_key", etPol.text.toString().trim())
-                    .putString("pol_model", etModel.text.toString().trim().ifBlank { "flux" })
-                    .putString("fb_app_id", etFb.text.toString().filter { c -> c.isDigit() })
-                    .apply()
-                toast("Réglages enregistrés")
-                finish()
-            }
-        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(56)).apply { topMargin = dp(24) })
+        // ---- Mises à jour
+        val upd = section(root, "🔄", "Mises à jour", "Version ${UpdateChecker.currentName(this)} · automatiques", true)
+        upd.addView(text("L'appli vérifie les nouvelles versions au démarrage et te les propose. La première fois, Android demande d'autoriser « installer des applis inconnues »."))
+        upd.addView(button("Rechercher une mise à jour") { UpdateChecker.check(this, manual = true) })
     }
 
-    // ------------------------------------------------------------------
-    //  Codes partagés entre amis (Cloudflare + App ID Facebook)
-    // ------------------------------------------------------------------
+    // ==================================================================
+    //  Composants
+    // ==================================================================
 
-    private val CODE_PREFIX = "SOIREE-CODES:"
+    private fun rounded(color: Int, radius: Int = 18, stroke: Int = 0) = GradientDrawable().apply {
+        setColor(color); cornerRadius = dp(radius).toFloat()
+        if (stroke != 0) setStroke(dp(1), stroke)
+    }
 
-    private fun sendFriendCodes() {
-        val acc = prefs.getString("cf_account", "").orEmpty()
-        val tok = prefs.getString("cf_token", "").orEmpty()
-        val fb = prefs.getString("fb_app_id", "").orEmpty()
-        if ((acc.isBlank() || tok.isBlank()) && fb.isBlank()) {
-            toast("Configure d'abord Cloudflare (①) ou ton App ID (③)"); return
+    private fun box(parent: LinearLayout, top: Int = 12): LinearLayout {
+        val b = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = rounded(CARD, stroke = LINE)
+            setPadding(dp(16), dp(6), dp(16), dp(6))
         }
-        android.app.AlertDialog.Builder(this)
-            .setTitle("Partager tes codes ?")
-            .setMessage("Tes amis utiliseront ton compte Cloudflare gratuit : le quota d'environ 230 images par jour sera partagé entre vous tous. Ça ne peut rien te coûter avec un compte gratuit : une fois le quota atteint, les images passent simplement en mode basse définition jusqu'au lendemain.\n\nEnvoie-les seulement à des personnes de confiance. Tu peux couper l'accès à tout moment en supprimant le jeton sur Cloudflare.")
-            .setPositiveButton("Envoyer") { _, _ ->
-                val json = org.json.JSONObject().put("a", acc).put("t", tok).put("f", fb).toString()
-                val code = CODE_PREFIX + android.util.Base64.encodeToString(json.toByteArray(), android.util.Base64.NO_WRAP or android.util.Base64.URL_SAFE)
-                shareText("Voici mes codes pour Soirée Story 🎉\nCopie tout ce message, puis dans l'appli : ⚙ → « Importer les codes d'un ami ».\nPas encore l'appli ? $APK_URL\n\n$code")
-            }
-            .setNegativeButton("Annuler", null)
-            .show()
+        parent.addView(b, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(top) })
+        return b
     }
 
-    private fun importFriendCodes() {
-        val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-        val txt = cm.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(this)?.toString().orEmpty()
-        val m = Regex(Regex.escape(CODE_PREFIX) + "([A-Za-z0-9_=-]+)").find(txt)
-        if (m == null) { toast("Copie d'abord le message de ton ami en entier, puis réessaie"); return }
-        try {
-            val json = org.json.JSONObject(String(android.util.Base64.decode(m.groupValues[1], android.util.Base64.URL_SAFE)))
-            val ed = prefs.edit()
-            json.optString("a").takeIf { it.isNotBlank() }?.let { ed.putString("cf_account", it) }
-            json.optString("t").takeIf { it.isNotBlank() }?.let { ed.putString("cf_token", it) }
-            json.optString("f").takeIf { it.isNotBlank() }?.let { ed.putString("fb_app_id", it) }
-            ed.apply()
-            toast("Codes importés ✔ Tout est prêt !")
-            recreate()
-        } catch (e: Exception) {
-            toast("Code illisible : demande à ton ami de le renvoyer")
+    private fun divider(parent: LinearLayout) {
+        parent.addView(View(this).apply { setBackgroundColor(LINE) }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1)))
+    }
+
+    private fun summaryRow(parent: LinearLayout, emoji: String, title: String, state: String, ok: Boolean, link: Boolean = false, onClick: (() -> Unit)? = null) {
+        val r = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            minimumHeight = dp(52)
+            if (onClick != null) { isClickable = true; setOnClickListener { onClick() } }
+        }
+        r.addView(TextView(this).apply { text = emoji; textSize = 18f }, LinearLayout.LayoutParams(dp(34), ViewGroup.LayoutParams.WRAP_CONTENT))
+        r.addView(TextView(this).apply { text = title; textSize = 16f; setTextColor(INK) }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        r.addView(TextView(this).apply {
+            text = if (link) "$state ›" else if (ok) "✔ $state" else "● $state"
+            textSize = 14f; setTypeface(typeface, Typeface.BOLD)
+            setTextColor(if (link) ACCENT else if (ok) OK else WARN)
+        })
+        parent.addView(r)
+    }
+
+    /** Section repliable : renvoie le conteneur du contenu. */
+    private fun section(parent: LinearLayout, emoji: String, title: String, subtitle: String, ok: Boolean, expanded: Boolean = false): LinearLayout {
+        val card = box(parent, top = 12)
+        card.setPadding(dp(14), dp(4), dp(14), dp(4))
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            minimumHeight = dp(64); isClickable = true
+        }
+        header.addView(TextView(this).apply {
+            text = emoji; textSize = 20f; gravity = Gravity.CENTER
+            background = rounded(0xFF2E2440.toInt(), radius = 12)
+        }, LinearLayout.LayoutParams(dp(42), dp(42)).apply { marginEnd = dp(12) })
+        val texts = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        texts.addView(TextView(this).apply { text = title; textSize = 17f; setTextColor(INK); setTypeface(typeface, Typeface.BOLD) })
+        texts.addView(TextView(this).apply { text = subtitle; textSize = 13.5f; setTextColor(if (ok) MUTED else WARN) })
+        header.addView(texts, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        val chevron = TextView(this).apply { text = if (expanded) "▴" else "▾"; textSize = 18f; setTextColor(MUTED); gravity = Gravity.CENTER }
+        header.addView(chevron, LinearLayout.LayoutParams(dp(32), dp(32)))
+        card.addView(header)
+
+        val body = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, 0, 0, dp(14))
+            visibility = if (expanded) View.VISIBLE else View.GONE
+        }
+        card.addView(body)
+        header.setOnClickListener {
+            val show = body.visibility != View.VISIBLE
+            body.visibility = if (show) View.VISIBLE else View.GONE
+            chevron.text = if (show) "▴" else "▾"
+        }
+        return body
+    }
+
+    /** Lien qui déplie un contenu (ex. « Comment faire ? »). */
+    private fun collapsible(parent: LinearLayout, title: String): LinearLayout {
+        val body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE }
+        val t = TextView(this).apply {
+            text = "▸  $title"; textSize = 14.5f; setTextColor(ACCENT); setTypeface(typeface, Typeface.BOLD)
+            setPadding(0, dp(14), 0, dp(6)); isClickable = true
+        }
+        t.setOnClickListener {
+            val show = body.visibility != View.VISIBLE
+            body.visibility = if (show) View.VISIBLE else View.GONE
+            t.text = (if (show) "▾  " else "▸  ") + title
+        }
+        parent.addView(t); parent.addView(body)
+        return body
+    }
+
+    /** Étapes numérotées, chacune avec un lien qui ouvre la bonne page. */
+    private fun howTo(parent: LinearLayout, steps: List<Pair<String, Pair<String, String>>>) {
+        val body = collapsible(parent, "Comment faire ?")
+        steps.forEachIndexed { i, (txt, link) ->
+            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(10), 0, 0) }
+            row.addView(TextView(this).apply {
+                text = (i + 1).toString(); gravity = Gravity.CENTER; textSize = 13f
+                setTextColor(0xFFFFFFFF.toInt()); setTypeface(typeface, Typeface.BOLD)
+                background = rounded(ACCENT, radius = 12)
+            }, LinearLayout.LayoutParams(dp(24), dp(24)).apply { marginEnd = dp(10) })
+            val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            col.addView(TextView(this).apply { text = txt; textSize = 14.5f; setTextColor(INK); setLineSpacing(0f, 1.15f) })
+            col.addView(smallLink("🌐  ${link.first}") { open(link.second) })
+            row.addView(col, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            body.addView(row)
         }
     }
 
-    // ------------------------------------------------------------------
+    private fun text(t: String, size: Float = 14.5f) = TextView(this).apply {
+        text = t; textSize = size; setTextColor(MUTED); setLineSpacing(0f, 1.15f)
+        setPadding(0, dp(2), 0, dp(4))
+    }
+
+    private fun label(parent: LinearLayout, t: String, top: Int = 12) {
+        parent.addView(TextView(this).apply {
+            text = t; textSize = 13f; setTextColor(MUTED); setTypeface(typeface, Typeface.BOLD)
+            setPadding(0, dp(top), 0, 0)
+        })
+    }
+
+    private fun smallLink(t: String, onClick: () -> Unit) = TextView(this).apply {
+        text = t; textSize = 14f; setTextColor(ACCENT)
+        setPadding(0, dp(8), 0, dp(4)); isClickable = true
+        setOnClickListener { onClick() }
+    }
+
+    private fun button(t: String, primary: Boolean = false, onClick: () -> Unit) = Button(this).apply {
+        text = t; textSize = 15f; isAllCaps = false
+        setTextColor(if (primary) 0xFFFFFFFF.toInt() else INK)
+        if (primary) setTypeface(typeface, Typeface.BOLD)
+        setBackgroundResource(if (primary) R.drawable.btn_primary else R.drawable.btn_secondary)
+        stateListAnimator = null
+        setOnClickListener { onClick() }
+        layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48)).apply { topMargin = dp(12) }
+    }
+
+    /** Champ + bouton « Coller » qui colle le presse-papiers, nettoie la valeur et l'enregistre. */
+    private fun fieldRow(parent: LinearLayout, hint: String, value: String, number: Boolean = false, paste: Boolean = true, clean: (String) -> String): EditText {
+        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        val e = EditText(this).apply {
+            this.hint = hint; setText(value); textSize = 15f; isSingleLine = true
+            setTextColor(INK); setHintTextColor(MUTED)
+            background = rounded(0xFF181221.toInt(), radius = 12, stroke = LINE)
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            inputType = if (number) InputType.TYPE_CLASS_NUMBER
+            else InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
+        }
+        row.addView(e, LinearLayout.LayoutParams(0, dp(48), 1f))
+        if (paste) {
+            row.addView(Button(this).apply {
+                text = "Coller"; textSize = 14f; isAllCaps = false
+                setTextColor(0xFFFFFFFF.toInt()); setTypeface(typeface, Typeface.BOLD)
+                setBackgroundResource(R.drawable.btn_primary); stateListAnimator = null
+                setOnClickListener {
+                    val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                    val txt = cm.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)
+                        ?.coerceToText(this@TutorialActivity)?.toString()?.trim().orEmpty()
+                    if (txt.isEmpty()) { toast("Le presse-papiers est vide : copie d'abord la valeur"); return@setOnClickListener }
+                    e.setText(clean(txt))
+                    saveAll()
+                    toast("Collé et enregistré ✔")
+                }
+            }, LinearLayout.LayoutParams(dp(88), dp(48)).apply { marginStart = dp(8) })
+        }
+        e.setOnFocusChangeListener { _, has -> if (!has) saveAll() }
+        parent.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) })
+        return e
+    }
+
+    private fun open(url: String) {
+        try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+        catch (e: Exception) { toast("Impossible d'ouvrir : $url") }
+    }
+
+    private fun shareText(t: String) {
+        val i = Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_TEXT, t) }
+        startActivity(Intent.createChooser(i, "Envoyer avec…"))
+    }
+
+    private fun toast(m: String) = Toast.makeText(this, m, Toast.LENGTH_LONG).show()
+
+    // ==================================================================
     //  Sauvegarde / restauration (fichier choisi par l'utilisateur)
-    // ------------------------------------------------------------------
+    // ==================================================================
 
     private val reqExport = 51
     private val reqImport = 52
 
     private fun exportBackup() {
+        saveAll()
         val i = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
             addCategory(Intent.CATEGORY_OPENABLE)
             type = "application/json"
@@ -271,7 +398,6 @@ class TutorialActivity : Activity() {
                 val o = org.json.JSONObject().put("app", "soiree-story").put("version", 1)
                 val values = org.json.JSONObject()
                 for ((k, v) in prefs.all) {
-                    // l'état technique (vérifs de mise à jour, etc.) n'est pas sauvegardé
                     if (k.startsWith("upd_")) continue
                     val entry = org.json.JSONObject()
                     when (v) {
@@ -303,7 +429,8 @@ class TutorialActivity : Activity() {
                         "f" -> ed.putFloat(k, e.getDouble("v").toFloat())
                     }
                 }
-                ed.apply()
+                ed.commit()
+                skipSave = true // ne pas écraser la restauration avec les anciens champs
                 toast("Réglages et agenda restaurés ✔")
                 recreate()
             }
@@ -311,106 +438,4 @@ class TutorialActivity : Activity() {
             toast("Échec : fichier illisible")
         }
     }
-
-    // ------------------------------------------------------------------
-    //  Petits composants
-    // ------------------------------------------------------------------
-
-    private fun card(parent: LinearLayout, title: String, intro: String): LinearLayout {
-        val c = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setBackgroundResource(R.drawable.field)
-            setPadding(dp(16), dp(16), dp(16), dp(18))
-        }
-        c.addView(TextView(this).apply {
-            text = title; textSize = 21f; setTextColor(INK)
-            typeface = Typeface.create("sans-serif-condensed", Typeface.BOLD)
-        })
-        c.addView(para(intro, top = 6))
-        parent.addView(c, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(18) })
-        return c
-    }
-
-    private fun para(t: String, top: Int = 0, color: Int = MUTED) = TextView(this).apply {
-        text = t; textSize = 14.5f; setTextColor(color)
-        setLineSpacing(0f, 1.15f)
-        setPadding(0, dp(top), 0, 0)
-    }
-
-    private fun step(parent: LinearLayout, n: Int, t: String) {
-        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(12), 0, 0) }
-        row.addView(TextView(this).apply {
-            text = n.toString(); gravity = Gravity.CENTER; textSize = 14f
-            setTextColor(0xFFFFFFFF.toInt()); setTypeface(typeface, Typeface.BOLD)
-            setBackgroundResource(R.drawable.btn_primary)
-        }, LinearLayout.LayoutParams(dp(26), dp(26)).apply { marginEnd = dp(10) })
-        row.addView(TextView(this).apply {
-            text = t; textSize = 15f; setTextColor(INK); setLineSpacing(0f, 1.15f)
-        }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        parent.addView(row)
-    }
-
-    private fun linkButton(label: String, url: String) = actionButton(label) {
-        try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
-        catch (e: Exception) { toast("Impossible d'ouvrir le navigateur : $url") }
-    }
-
-    private fun actionButton(label: String, onClick: () -> Unit) = Button(this).apply {
-        text = label; textSize = 15f; isAllCaps = false; setTextColor(INK)
-        setBackgroundResource(R.drawable.btn_secondary); stateListAnimator = null
-        gravity = Gravity.CENTER
-        setOnClickListener { onClick() }
-        layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48)).apply { topMargin = dp(10) }
-    }
-
-    private fun status(parent: LinearLayout) = TextView(this).apply {
-        textSize = 14f; setTypeface(typeface, Typeface.BOLD); setPadding(0, dp(14), 0, dp(6))
-        parent.addView(this)
-    }
-
-    private fun setStatus(tv: TextView, ok: Boolean, yes: String, no: String) {
-        tv.text = if (ok) yes else no
-        tv.setTextColor(if (ok) OK else MUTED)
-    }
-
-    private fun field(parent: LinearLayout, hint: String, value: String, number: Boolean = false): EditText {
-        val e = EditText(this).apply {
-            this.hint = hint; setText(value); textSize = 15f
-            setTextColor(INK); setHintTextColor(MUTED)
-            setBackgroundResource(R.drawable.field)
-            setPadding(dp(14), dp(12), dp(14), dp(12))
-            inputType = if (number) InputType.TYPE_CLASS_NUMBER
-            else InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
-            isSingleLine = true
-        }
-        parent.addView(e, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(6) })
-        return e
-    }
-
-    /** Bouton « Coller ma clé » : colle le presse-papiers dans le champ et enregistre. */
-    private fun pasteRow(parent: LinearLayout, target: EditText, label: String = "📋  Coller ma clé", onSaved: (String) -> Unit) {
-        val b = Button(this).apply {
-            text = label; textSize = 15f; isAllCaps = false
-            setTextColor(0xFFFFFFFF.toInt()); setTypeface(typeface, Typeface.BOLD)
-            setBackgroundResource(R.drawable.btn_primary); stateListAnimator = null
-            setOnClickListener {
-                val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                val txt = cm.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(this@TutorialActivity)?.toString()?.trim().orEmpty()
-                if (txt.isEmpty()) { toast("Le presse-papiers est vide : copie d'abord la clé"); return@setOnClickListener }
-                target.setText(txt)
-                onSaved(txt)
-                toast("Collé et enregistré ✔")
-            }
-        }
-        parent.addView(b, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(50)).apply { topMargin = dp(10) })
-        target.setOnFocusChangeListener { _, has -> if (!has) onSaved(target.text.toString().trim()) }
-    }
-
-    private fun shareText(t: String) {
-        val i = Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_TEXT, t) }
-        startActivity(Intent.createChooser(i, "Envoyer avec…"))
-    }
-
-    private fun toast(m: String) = Toast.makeText(this, m, Toast.LENGTH_LONG).show()
-
 }
