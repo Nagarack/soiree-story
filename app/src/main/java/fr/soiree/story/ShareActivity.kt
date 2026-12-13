@@ -71,6 +71,8 @@ abstract class ShareActivity : Activity() {
     protected open val agendaMode = false
     /** Lieu de la soirée et son type, pour adapter le décor de l'image. */
     protected open fun imageVenue(): Pair<String, String> = "" to ""
+    /** false = fond dessiné par l'appli, sans image IA (looks classiques de l'agenda). */
+    protected open fun wantsAiImage(): Boolean = true
     protected abstract val screenKey: String
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -134,7 +136,8 @@ abstract class ShareActivity : Activity() {
         if (busy) return
         if (!prepare()) return
         val key = currentKey()
-        val fetch = force || bgKey != key || (explicit && background == null)
+        val ai = wantsAiImage()
+        val fetch = ai && (force || bgKey != key || (explicit && background == null))
         val theme = imageTheme()
         val st = style()
         val (venue, venueType) = imageVenue()
@@ -144,6 +147,7 @@ abstract class ShareActivity : Activity() {
         progress.visibility = View.VISIBLE
         btnGenerate.isEnabled = false
         tvStatus.text = if (fetch) "L'IA imagine « $theme »… (20 à 60 s)" else "Mise en page…"
+        if (!ai) progress.visibility = View.GONE
 
         val s = seed
         thread {
@@ -167,6 +171,7 @@ abstract class ShareActivity : Activity() {
                 onPosterReady(poster)
                 val err = lastError
                 tvStatus.text = when {
+                    !ai -> "Agenda prêt ✔ Touche l'image pour l'aperçu plein écran."
                     err != null && err.startsWith("FREE:") -> "Style : $lastStyle. Image en basse définition : ${err.removePrefix("FREE:")}."
                     background == null -> "Image IA indisponible : ${(err ?: "erreur").substringAfter("] ")}. Fond graphique utilisé. " + (if (cf().ok) "Réessaie avec « Générer »." else "Configure Cloudflare (gratuit) dans ⚙ pour des images fiables.")
                     polKey().isEmpty() && !cf().ok -> "Style : $lastStyle. Image en basse définition (mode gratuit sans clé). Ajoute Cloudflare (gratuit) dans ⚙ pour de meilleures images."
@@ -181,7 +186,7 @@ abstract class ShareActivity : Activity() {
     protected fun freshPoster(action: (Bitmap) -> Unit) {
         if (busy) return
         if (!prepare()) return
-        if (bgKey != currentKey()) { generate(force = false, explicit = false, then = action); return }
+        if (wantsAiImage() && bgKey != currentKey()) { generate(force = false, explicit = false, then = action); return }
         val poster = renderPoster(background, seed)
         ivPreview.setImageBitmap(poster)
         onPosterReady(poster)

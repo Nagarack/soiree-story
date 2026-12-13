@@ -29,6 +29,19 @@ data class Party(
     val details: String,
 )
 
+/** Fonds proposés pour la story « Agenda du mois ». */
+enum class AgendaLook(val label: String, val ai: Boolean) {
+    AI("✨ Image IA (selon un thème)", true),
+    DARK("🖤 Élégant sombre", false),
+    LIGHT("🤍 Clair minimaliste", false),
+    MONTH("🎨 Couleurs du mois", false),
+    MOSAIC("🧩 Mosaïque de mes affiches", false);
+
+    companion object {
+        fun from(name: String?) = values().firstOrNull { it.name == name } ?: AI
+    }
+}
+
 /** Une ligne de l'agenda. */
 data class AgendaItem(val dayAbbr: String, val dayNum: String, val title: String, val info: String)
 
@@ -248,17 +261,90 @@ object PosterRenderer {
     //  Agenda du mois
     // ---------------------------------------------------------------
 
-    fun renderAgenda(theme: String, month: String, year: Int, items: List<AgendaItem>, background: Bitmap?, seed: Int): Bitmap {
+    private val monthPalettes = listOf( // janvier → décembre : (haut, bas, accent)
+        Triple(0xFF0E2A47, 0xFF06111F, 0xFF8FD3FF), Triple(0xFF4A1238, 0xFF1A0714, 0xFFFF8FC0),
+        Triple(0xFF123D2B, 0xFF071A12, 0xFF9BE58C), Triple(0xFF3B2A5C, 0xFF140E22, 0xFFF6B7FF),
+        Triple(0xFF0F4C47, 0xFF052220, 0xFFFFE07A), Triple(0xFF7A3A10, 0xFF2A1205, 0xFFFFD166),
+        Triple(0xFF8A2C14, 0xFF2C0C06, 0xFFFFC14D), Triple(0xFF064A6B, 0xFF021B29, 0xFFFFE9A8),
+        Triple(0xFF5A3A12, 0xFF1F1306, 0xFFFFB347), Triple(0xFF4B1D6B, 0xFF120A1E, 0xFFFF8A2A),
+        Triple(0xFF5C1426, 0xFF1C060C, 0xFFF2C46D), Triple(0xFF0B3D2E, 0xFF2A0710, 0xFFFFD166),
+    )
+
+    private fun gradient(c: Canvas, top: Int, bottom: Int) {
+        val p = Paint()
+        p.shader = LinearGradient(0f, 0f, W * 0.25f, H.toFloat(), top, bottom, Shader.TileMode.CLAMP)
+        c.drawRect(0f, 0f, W.toFloat(), H.toFloat(), p)
+    }
+
+    private fun softGlows(c: Canvas, color: Int, seed: Int, count: Int = 8, alphaMax: Int = 70) {
+        val rnd = Random(seed); val p = Paint(Paint.ANTI_ALIAS_FLAG)
+        repeat(count) {
+            val x = rnd.nextFloat() * W; val y = rnd.nextFloat() * H; val r = 180f + rnd.nextFloat() * 380f
+            p.shader = RadialGradient(x, y, r, Color.argb(20 + rnd.nextInt(alphaMax), Color.red(color), Color.green(color), Color.blue(color)), Color.TRANSPARENT, Shader.TileMode.CLAMP)
+            c.drawCircle(x, y, r, p)
+        }
+    }
+
+    /** Mosaïque floutée des affiches du mois. */
+    private fun drawMosaic(c: Canvas, posters: List<Bitmap>) {
+        val small = Bitmap.createBitmap(W / 6, H / 6, Bitmap.Config.ARGB_8888)
+        val sc = Canvas(small)
+        val cols = 3
+        val rows = ((maxOf(posters.size, 1) + cols - 1) / cols).coerceAtLeast(2)
+        val cw = small.width / cols.toFloat(); val ch = small.height / rows.toFloat()
+        val paint = Paint(Paint.FILTER_BITMAP_FLAG)
+        for (i in 0 until cols * rows) {
+            val b = posters[i % posters.size]
+            val col = i % cols; val row = i / cols
+            sc.drawBitmap(b, Rect(0, 0, b.width, b.height), RectF(col * cw, row * ch, (col + 1) * cw, (row + 1) * ch), paint)
+        }
+        // flou : on réduit encore puis on agrandit avec filtrage
+        val tiny = Bitmap.createScaledBitmap(small, small.width / 4, small.height / 4, true)
+        c.drawBitmap(tiny, Rect(0, 0, tiny.width, tiny.height), Rect(0, 0, W, H), paint)
+        small.recycle(); tiny.recycle()
+        c.drawRect(0f, 0f, W.toFloat(), H.toFloat(), Paint().apply { color = 0x8C000000.toInt() })
+    }
+
+    fun renderAgenda(
+        theme: String, month: String, year: Int, items: List<AgendaItem>, background: Bitmap?, seed: Int,
+        look: AgendaLook = AgendaLook.AI, monthIndex: Int = 0, posters: List<Bitmap> = emptyList(),
+    ): Bitmap {
         val out = Bitmap.createBitmap(W, H, Bitmap.Config.ARGB_8888)
         val c = Canvas(out)
-        val accent = drawBackground(c, background, theme, seed)
-        veils(c, 800f, 1300f, middle = 0x40000000)
+        var ink = Color.WHITE
+        var sub = 0xFFE0DAEA.toInt()
+        var panelColor = 0x8C000000.toInt()
+        var shadow = true
+        val accent: Int = when (look) {
+            AgendaLook.AI -> drawBackground(c, background, theme, seed).also { veils(c, 800f, 1300f, middle = 0x40000000) }
+            AgendaLook.DARK -> {
+                gradient(c, 0xFF221B30.toInt(), 0xFF0B0910.toInt())
+                softGlows(c, 0xFFE8C766.toInt(), seed, count = 5, alphaMax = 40)
+                panelColor = 0x14FFFFFF; 0xFFE8C766.toInt()
+            }
+            AgendaLook.LIGHT -> {
+                c.drawColor(0xFFF7F3EC.toInt())
+                softGlows(c, 0xFFFFB199.toInt(), seed, count = 4, alphaMax = 50)
+                ink = 0xFF1A1424.toInt(); sub = 0xFF5E5470.toInt(); panelColor = 0xFFFFFFFF.toInt(); shadow = false
+                0xFFE2366B.toInt()
+            }
+            AgendaLook.MONTH -> {
+                val (t, b, a) = monthPalettes[monthIndex.coerceIn(0, 11)]
+                gradient(c, t.toInt(), b.toInt())
+                softGlows(c, a.toInt(), seed, count = 9, alphaMax = 80)
+                panelColor = 0x66000000; a.toInt()
+            }
+            AgendaLook.MOSAIC -> {
+                if (posters.isEmpty()) { gradient(c, 0xFF221B30.toInt(), 0xFF0B0910.toInt()); 0xFFFF3D7F.toInt() }
+                else { drawMosaic(c, posters); accentFrom(posters[0], 0xFFFF3D7F.toInt()) }
+            }
+        }
 
         val textW = (W - 2 * MARGIN).toInt()
         var y = 250f
-        c.drawText("AGENDA DES SOIRÉES · $year", MARGIN, y, kickerPaint(accent))
+        c.drawText("AGENDA DES SOIRÉES · $year", MARGIN, y, kickerPaint(accent).apply { if (!shadow) clearShadowLayer() })
         y += 24f
-        val monthLayout = fitText(month.uppercase(FR), titlePaint(), textW, maxSize = 220f, minSize = 90f, maxHeight = 250, maxLines = 1)
+        val monthLayout = fitText(month.uppercase(FR), titlePaint().apply { color = ink; if (!shadow) clearShadowLayer() }, textW, maxSize = 220f, minSize = 90f, maxHeight = 250, maxLines = 1)
         c.save(); c.translate(MARGIN, y); monthLayout.draw(c); c.restore()
         y += monthLayout.height + 50f
 
@@ -268,7 +354,10 @@ object PosterRenderer {
         val gap = 18f
         val rowH = if (shown.isEmpty()) 0f else min(220f, (bottom - y - gap * (shown.size - 1)) / shown.size)
 
-        val panel = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x8C000000.toInt() }
+        val panel = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = panelColor
+            if (!shadow) setShadowLayer(18f, 0f, 4f, 0x22000000)
+        }
         val chip = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = accent }
         val chipInk = if (Color.luminance(accent) > 0.5f) 0xFF111111.toInt() else Color.WHITE
         val dayAbbrP = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -280,11 +369,11 @@ object PosterRenderer {
             typeface = Typeface.create("sans-serif-condensed", Typeface.BOLD)
         }
         val rowTitleP = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.WHITE
+            color = ink
             typeface = Typeface.create("sans-serif-condensed", Typeface.BOLD)
         }
         val rowInfoP = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = 0xFFE0DAEA.toInt()
+            color = sub
             typeface = Typeface.create("sans-serif", Typeface.NORMAL)
         }
 

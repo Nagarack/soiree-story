@@ -31,6 +31,10 @@ class AgendaActivity : ShareActivity() {
     override val screenKey = "agenda"
     override val agendaMode = true
 
+    @Volatile private var look = AgendaLook.AI
+    @Volatile private var snapMonthIndex = 0
+    @Volatile private var snapIds: List<Long> = emptyList()
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_agenda)
@@ -47,10 +51,33 @@ class AgendaActivity : ShareActivity() {
         findViewById<Button>(R.id.btnPrev).setOnClickListener { month.add(Calendar.MONTH, -1); refresh() }
         findViewById<Button>(R.id.btnNext).setOnClickListener { month.add(Calendar.MONTH, 1); refresh() }
         findViewById<Button>(R.id.btnGenerate).text = "✨  Générer l'agenda"
+        setupLook()
         findViewById<Button>(R.id.btnAddEvent).setOnClickListener {
             startActivity(Intent(this, MainActivity::class.java).putExtra(MainActivity.EXTRA_NEW, true))
         }
     }
+
+    private fun setupLook() {
+        val sp = findViewById<android.widget.Spinner>(R.id.spLook)
+        val looks = AgendaLook.values()
+        sp.adapter = android.widget.ArrayAdapter(this, android.R.layout.simple_spinner_item, looks.map { it.label }).apply {
+            setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
+        }
+        look = AgendaLook.from(prefs.getString("agenda_look", null))
+        sp.setSelection(looks.indexOf(look))
+        val aiBox = findViewById<android.view.View>(R.id.aiOptions)
+        aiBox.visibility = if (look.ai) android.view.View.VISIBLE else android.view.View.GONE
+        sp.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(p: android.widget.AdapterView<*>?, v: android.view.View?, pos: Int, id: Long) {
+                look = looks[pos]
+                prefs.edit().putString("agenda_look", look.name).apply()
+                aiBox.visibility = if (look.ai) android.view.View.VISIBLE else android.view.View.GONE
+            }
+            override fun onNothingSelected(p: android.widget.AdapterView<*>?) {}
+        }
+    }
+
+    override fun wantsAiImage(): Boolean = look.ai
 
     override fun onResume() {
         super.onResume()
@@ -183,6 +210,8 @@ class AgendaActivity : ShareActivity() {
         }
         snapVenue = list.groupingBy { it.place.trim() }.eachCount().maxByOrNull { it.value }?.key.orEmpty()
         snapMonth = monthName
+        snapMonthIndex = month.get(Calendar.MONTH)
+        snapIds = list.map { it.id }
         snapYear = month.get(Calendar.YEAR)
         snapshot = list.map {
             AgendaItem(
@@ -200,6 +229,8 @@ class AgendaActivity : ShareActivity() {
     override fun imageVenue(): Pair<String, String> =
         snapVenue to prefs.getString(placeTypeKey(snapVenue), "").orEmpty()
 
-    override fun renderPoster(bg: Bitmap?, seed: Int): Bitmap =
-        PosterRenderer.renderAgenda(snapTheme, snapMonth, snapYear, snapshot, bg, seed)
+    override fun renderPoster(bg: Bitmap?, seed: Int): Bitmap {
+        val posters = if (look == AgendaLook.MOSAIC) snapIds.mapNotNull { EventStore.loadPoster(this, it, maxWidth = 270) } else emptyList()
+        return PosterRenderer.renderAgenda(snapTheme, snapMonth, snapYear, snapshot, bg, seed, look, snapMonthIndex, posters)
+    }
 }

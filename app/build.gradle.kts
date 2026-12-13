@@ -16,8 +16,8 @@ android {
         applicationId = "fr.soiree.story"
         minSdk = 26
         targetSdk = 35
-        versionCode = 17
-        versionName = "3.5"
+        versionCode = 18
+        versionName = "3.6"
         buildConfigField("String", "DEF_CF_ACCOUNT", secret("CF_ACCOUNT_ID"))
         buildConfigField("String", "DEF_CF_TOKEN", secret("CF_TOKEN"))
         buildConfigField("String", "DEF_POL_KEY", secret("POLLINATIONS_KEY"))
