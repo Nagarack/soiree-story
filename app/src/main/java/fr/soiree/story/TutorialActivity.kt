@@ -85,6 +85,7 @@ class TutorialActivity : Activity() {
             setPadding(dp(20), dp(16), dp(20), dp(40))
         }
         setContentView(ScrollView(this).apply { addView(root) })
+        applySystemInsets()
 
         // ---- En-tête
         val head = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }

@@ -38,6 +38,7 @@ class AgendaActivity : ShareActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_agenda)
+        applySystemInsets()
         bindCommon()
 
         tvMonth = findViewById(R.id.tvMonth)

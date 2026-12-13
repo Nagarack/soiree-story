@@ -76,6 +76,14 @@
                 android:text="⬇  Enregistrer" />
         </LinearLayout>
 
+        <Button
+            android:id="@+id/btnNewParty"
+            style="@style/BtnSecondary"
+            android:layout_width="match_parent"
+            android:layout_marginTop="10dp"
+            android:text="＋  Créer une autre soirée"
+            android:visibility="gone" />
+
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"

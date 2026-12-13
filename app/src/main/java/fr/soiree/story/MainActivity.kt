@@ -5,6 +5,7 @@ import android.app.TimePickerDialog
 import android.content.Intent
 import android.graphics.Bitmap
 import android.os.Bundle
+import android.view.View
 import android.widget.Button
 import android.widget.EditText
 import android.widget.TextView
@@ -41,6 +42,7 @@ class MainActivity : ShareActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
+        applySystemInsets()
         bindCommon()
 
         etTheme = findViewById(R.id.etTheme)
@@ -70,10 +72,12 @@ class MainActivity : ShareActivity() {
         findViewById<Button>(R.id.btnVoice).setOnClickListener { startVoice() }
         tvDate.setOnClickListener { pickDate() }
         tvTime.setOnClickListener { pickTime() }
-        findViewById<Button>(R.id.btnNew).setOnClickListener {
+        val newParty = View.OnClickListener {
             startActivity(Intent(this, MainActivity::class.java).putExtra(EXTRA_NEW, true))
             finish()
         }
+        findViewById<Button>(R.id.btnNew).setOnClickListener(newParty)
+        findViewById<Button>(R.id.btnNewParty).apply { visibility = View.VISIBLE; setOnClickListener(newParty) }
         findViewById<Button>(R.id.btnSettings).setOnClickListener { openSettings() }
         findViewById<Button>(R.id.btnAgenda).setOnClickListener {
             startActivity(Intent(this, AgendaActivity::class.java))
@@ -302,6 +306,6 @@ class MainActivity : ShareActivity() {
         val ctx = applicationContext
         kotlin.concurrent.thread { EventStore.saveImages(ctx, id, poster, bg, key) }
         findViewById<TextView>(R.id.tvSub).text = "Dans ton agenda · " + Fmt.longDate(cal.timeInMillis)
-        if (isNew) toast("Ajoutée à l'agenda ✔  Pour une autre soirée, appuie sur ＋")
+        if (isNew) toast("Ajoutée à l'agenda ✔")
     }
 }
