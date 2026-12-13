@@ -138,6 +138,11 @@ object ImageGen {
         }
     }
 
+    private fun cfErrorDetail(body: String): String = try {
+        val m = JSONObject(body).optJSONArray("errors")?.optJSONObject(0)?.optString("message").orEmpty()
+        if (m.isBlank()) "" else " : " + m.take(120)
+    } catch (e: Exception) { "" }
+
     private fun askCloudflare(system: String, user: String, cf: Cf): String? {
         val body = JSONObject().put("messages", JSONArray().apply {
             put(JSONObject().put("role", "system").put("content", system))
@@ -151,13 +156,13 @@ object ImageGen {
     /** Image carrée 1024×1024 via FLUX.1 schnell sur Cloudflare. */
     private fun fetchCloudflare(prompt: String, seed: Int, cf: Cf): Result {
         return try {
-            val body = JSONObject().put("prompt", prompt.take(2000)).put("steps", 8).put("seed", seed)
+            val body = JSONObject().put("prompt", prompt.take(2000)).put("steps", 8)
             val (code, text) = cfPost(cf.url("@cf/black-forest-labs/flux-1-schnell"), cf.token, body, 120_000)
             if (code != 200) {
                 val msg = when (code) {
                     401, 403 -> "[auth] identifiants Cloudflare refusés (vérifie l'Account ID et le jeton)"
                     429 -> "[credit] quota gratuit Cloudflare du jour atteint"
-                    else -> "[cf] Cloudflare a répondu $code"
+                    else -> "[cf] Cloudflare a répondu $code" + cfErrorDetail(text)
                 }
                 return Result(null, prompt, msg)
             }

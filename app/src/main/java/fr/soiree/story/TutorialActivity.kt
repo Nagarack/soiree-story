@@ -58,6 +58,16 @@ class TutorialActivity : Activity() {
         root.addView(para("Quelques codes gratuits rendent l'appli bien meilleure. Suis les étapes : les boutons ouvrent directement les bonnes pages, et « Coller » enregistre tout seul.", top = 10))
 
         // ------------------------------------------------------------
+        //  Partage des codes entre amis
+        // ------------------------------------------------------------
+        val friends = card(root, "🤝  Codes d'un ami", "Pas envie de créer tes clés ? Un ami qui a déjà tout configuré peut t'envoyer ses codes en un message.")
+        step(friends, 1, "Ton ami appuie sur « Envoyer mes codes à un ami » (en bas de cette carte) et te les envoie par WhatsApp, SMS…")
+        step(friends, 2, "Copie son message en entier (appui long → Copier).")
+        step(friends, 3, "Reviens ici et appuie sur « Importer les codes d'un ami ». C'est prêt.")
+        friends.addView(actionButton("📥  Importer les codes d'un ami") { importFriendCodes() })
+        friends.addView(actionButton("📤  Envoyer mes codes à un ami") { sendFriendCodes() })
+
+        // ------------------------------------------------------------
         //  ① Cloudflare (recommandé, gratuit)
         // ------------------------------------------------------------
         val cf = card(root, "①  Cloudflare Workers AI (recommandé)", "100 % gratuit, sans carte bancaire : environ 230 images IA par jour, de bonne qualité et fidèles au thème. Il faut deux codes : ton Account ID et un jeton.")
@@ -85,7 +95,7 @@ class TutorialActivity : Activity() {
             prefs.edit().putString("cf_token", v).apply(); refreshTok()
         }
         refreshTok()
-        cf.addView(para("Ton jeton est personnel : ne le donne pas. Chaque ami crée son compte Cloudflare gratuit.", top = 10, color = ACCENT))
+        cf.addView(para("Ton jeton est personnel : partage-le seulement avec des proches, via la carte « Codes d’un ami ».", top = 10, color = ACCENT))
 
         // ------------------------------------------------------------
         //  ② Pollinations (optionnel)
@@ -144,7 +154,7 @@ class TutorialActivity : Activity() {
         val share = card(root, "④  Partager l'appli à tes amis", "Soirée Story fonctionne sur Android (pas sur iPhone).")
         step(share, 1, "Envoie-leur le lien de téléchargement avec le bouton ci-dessous (WhatsApp, SMS, Messenger…).")
         step(share, 2, "Sur leur téléphone, ils ouvrent le fichier téléchargé et acceptent « Autoriser les applis de cette source ».")
-        step(share, 3, "Ils suivent ce tutoriel pour créer leur propre compte Cloudflare gratuit, et collent ton App ID Facebook (ou le leur).")
+        step(share, 3, "Envoie-leur aussi tes codes (carte « Codes d'un ami » en haut), ou ils créent leur propre compte Cloudflare gratuit avec ce tutoriel.")
         step(share, 4, "Mises à jour : ouvrir le même lien et installer par-dessus. Leur agenda est conservé.")
         share.addView(actionButton("📤  Envoyer le lien de l'appli") {
             shareText("Je t'envoie Soirée Story, l'appli qui crée les annonces de soirées en story Insta/Facebook 🎉\nTélécharge-la ici (Android) : $APK_URL")
@@ -185,6 +195,50 @@ class TutorialActivity : Activity() {
                 finish()
             }
         }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(56)).apply { topMargin = dp(24) })
+    }
+
+    // ------------------------------------------------------------------
+    //  Codes partagés entre amis (Cloudflare + App ID Facebook)
+    // ------------------------------------------------------------------
+
+    private val CODE_PREFIX = "SOIREE-CODES:"
+
+    private fun sendFriendCodes() {
+        val acc = prefs.getString("cf_account", "").orEmpty()
+        val tok = prefs.getString("cf_token", "").orEmpty()
+        val fb = prefs.getString("fb_app_id", "").orEmpty()
+        if ((acc.isBlank() || tok.isBlank()) && fb.isBlank()) {
+            toast("Configure d'abord Cloudflare (①) ou ton App ID (③)"); return
+        }
+        android.app.AlertDialog.Builder(this)
+            .setTitle("Partager tes codes ?")
+            .setMessage("Tes amis utiliseront ton compte Cloudflare gratuit : le quota d'environ 230 images par jour sera partagé entre vous tous. Ça ne peut rien te coûter avec un compte gratuit : une fois le quota atteint, les images passent simplement en mode basse définition jusqu'au lendemain.\n\nEnvoie-les seulement à des personnes de confiance. Tu peux couper l'accès à tout moment en supprimant le jeton sur Cloudflare.")
+            .setPositiveButton("Envoyer") { _, _ ->
+                val json = org.json.JSONObject().put("a", acc).put("t", tok).put("f", fb).toString()
+                val code = CODE_PREFIX + android.util.Base64.encodeToString(json.toByteArray(), android.util.Base64.NO_WRAP or android.util.Base64.URL_SAFE)
+                shareText("Voici mes codes pour Soirée Story 🎉\nCopie tout ce message, puis dans l'appli : ⚙ → « Importer les codes d'un ami ».\nPas encore l'appli ? $APK_URL\n\n$code")
+            }
+            .setNegativeButton("Annuler", null)
+            .show()
+    }
+
+    private fun importFriendCodes() {
+        val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        val txt = cm.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(this)?.toString().orEmpty()
+        val m = Regex(Regex.escape(CODE_PREFIX) + "([A-Za-z0-9_=-]+)").find(txt)
+        if (m == null) { toast("Copie d'abord le message de ton ami en entier, puis réessaie"); return }
+        try {
+            val json = org.json.JSONObject(String(android.util.Base64.decode(m.groupValues[1], android.util.Base64.URL_SAFE)))
+            val ed = prefs.edit()
+            json.optString("a").takeIf { it.isNotBlank() }?.let { ed.putString("cf_account", it) }
+            json.optString("t").takeIf { it.isNotBlank() }?.let { ed.putString("cf_token", it) }
+            json.optString("f").takeIf { it.isNotBlank() }?.let { ed.putString("fb_app_id", it) }
+            ed.apply()
+            toast("Codes importés ✔ Tout est prêt !")
+            recreate()
+        } catch (e: Exception) {
+            toast("Code illisible : demande à ton ami de le renvoyer")
+        }
     }
 
     // ------------------------------------------------------------------
