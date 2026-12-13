@@ -33,11 +33,15 @@ jobs:
         run: cp app/build/outputs/apk/debug/app-debug.apk SoireeStory.apk
 
       - name: Fichier de version (pour les mises à jour automatiques)
+        env:
+          CF_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
+          CF_TOKEN: ${{ secrets.CF_TOKEN }}
+          POLLINATIONS_KEY: ${{ secrets.POLLINATIONS_KEY }}
         run: |
           VC=$(grep -oP 'versionCode = \K\d+' app/build.gradle.kts)
           VN=$(grep -oP 'versionName = "\K[^"]+' app/build.gradle.kts)
           MSG=$(git log -1 --pretty=%s)
-          python3 -c "import json,sys;print(json.dumps({'versionCode':int(sys.argv[1]),'versionName':sys.argv[2],'notes':sys.argv[3]}, ensure_ascii=False))" "$VC" "$VN" "$MSG" > version.json
+          python3 -c "import json,sys,os;print(json.dumps({'versionCode':int(sys.argv[1]),'versionName':sys.argv[2],'notes':sys.argv[3],'keys':{'cf':bool(os.environ.get('CF_ACCOUNT_ID')) and bool(os.environ.get('CF_TOKEN')),'pol':bool(os.environ.get('POLLINATIONS_KEY'))}}, ensure_ascii=False))" "$VC" "$VN" "$MSG" > version.json
           cat version.json
 
       - uses: actions/upload-artifact@v4
