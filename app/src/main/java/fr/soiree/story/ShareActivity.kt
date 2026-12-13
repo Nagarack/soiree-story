@@ -112,12 +112,9 @@ abstract class ShareActivity : Activity() {
 
     private fun style(): String = spStyle.selectedItem?.toString() ?: ImageGen.STYLES.keys.first()
     private fun currentKey(): String = imageTheme() + "|" + style() + "|" + polKey().hashCode() + "|" + model() + "|" + cf().hashCode()
-    protected fun polKey(): String = prefs.getString("pol_key", "")?.trim().orEmpty()
+    protected fun polKey(): String = Keys.polKey(this)
     private fun model(): String = prefs.getString("pol_model", "flux")?.trim().orEmpty().ifBlank { "flux" }
-    protected fun cf() = ImageGen.Cf(
-        prefs.getString("cf_account", "")?.trim().orEmpty(),
-        prefs.getString("cf_token", "")?.trim().orEmpty(),
-    )
+    protected fun cf() = ImageGen.Cf(Keys.cfAccount(this), Keys.cfToken(this))
     protected fun appId(): String = prefs.getString("fb_app_id", "")?.trim().orEmpty()
 
     // ------------------------------------------------------------------

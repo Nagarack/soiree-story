@@ -3,6 +3,11 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
+// Clés intégrées à l'appli : lues depuis les "secrets" GitHub au moment de la compilation,
+// jamais écrites dans le code (le dépôt est public).
+fun secret(name: String): String =
+    "\"" + (System.getenv(name) ?: "").trim().replace("\\", "").replace("\"", "") + "\""
+
 android {
     namespace = "fr.soiree.story"
     compileSdk = 35
@@ -11,8 +16,11 @@ android {
         applicationId = "fr.soiree.story"
         minSdk = 26
         targetSdk = 35
-        versionCode = 12
-        versionName = "3.0"
+        versionCode = 13
+        versionName = "3.1"
+        buildConfigField("String", "DEF_CF_ACCOUNT", secret("CF_ACCOUNT_ID"))
+        buildConfigField("String", "DEF_CF_TOKEN", secret("CF_TOKEN"))
+        buildConfigField("String", "DEF_POL_KEY", secret("POLLINATIONS_KEY"))
     }
 
     // Clé de signature fixe : chaque nouvelle version s'installe par-dessus l'ancienne
@@ -34,6 +42,9 @@ android {
             isMinifyEnabled = false
             signingConfig = signingConfigs.getByName("fixe")
         }
+    }
+    buildFeatures {
+        buildConfig = true
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

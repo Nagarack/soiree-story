@@ -24,6 +24,10 @@ jobs:
 
       - name: Compiler
         run: gradle assembleDebug --no-daemon
+        env:
+          CF_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
+          CF_TOKEN: ${{ secrets.CF_TOKEN }}
+          POLLINATIONS_KEY: ${{ secrets.POLLINATIONS_KEY }}
 
       - name: Renommer
         run: cp app/build/outputs/apk/debug/app-debug.apk SoireeStory.apk

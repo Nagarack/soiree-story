@@ -55,29 +55,22 @@ class TutorialActivity : Activity() {
             typeface = Typeface.create("sans-serif-condensed", Typeface.BOLD)
         })
         root.addView(head)
-        root.addView(para("Quelques codes gratuits rendent l'appli bien meilleure. Suis les étapes : les boutons ouvrent directement les bonnes pages, et « Coller » enregistre tout seul.", top = 10))
-
-        // ------------------------------------------------------------
-        //  Partage des codes entre amis
-        // ------------------------------------------------------------
-        val friends = card(root, "🤝  Codes d'un ami", "Pas envie de créer tes clés ? Un ami qui a déjà tout configuré peut t'envoyer ses codes en un message.")
-        step(friends, 1, "Ton ami appuie sur « Envoyer mes codes à un ami » (en bas de cette carte) et te les envoie par WhatsApp, SMS…")
-        step(friends, 2, "Copie son message en entier (appui long → Copier).")
-        step(friends, 3, "Reviens ici et appuie sur « Importer les codes d'un ami ». C'est prêt.")
-        friends.addView(actionButton("📥  Importer les codes d'un ami") { importFriendCodes() })
-        friends.addView(actionButton("📤  Envoyer mes codes à un ami") { sendFriendCodes() })
+        root.addView(para((if (Keys.builtInCf) "Les images IA sont déjà configurées. Il ne te reste qu'à ajouter ton App ID Facebook (③) pour publier directement en story." else "Quelques codes gratuits rendent l'appli bien meilleure. Suis les étapes : les boutons ouvrent directement les bonnes pages, et « Coller » enregistre tout seul."), top = 10))
 
         // ------------------------------------------------------------
         //  ① Cloudflare (recommandé, gratuit)
         // ------------------------------------------------------------
-        val cf = card(root, "①  Cloudflare Workers AI (recommandé)", "100 % gratuit, sans carte bancaire : environ 230 images IA par jour, de bonne qualité et fidèles au thème. Il faut deux codes : ton Account ID et un jeton.")
+        val cf = card(root, "①  Cloudflare Workers AI (recommandé)",
+            if (Keys.builtInCf) "✅ Déjà intégré à l'appli : rien à faire ! Les étapes ci-dessous servent seulement si tu veux utiliser ton propre compte Cloudflare."
+            else "100 % gratuit, sans carte bancaire : environ 230 images IA par jour, de bonne qualité et fidèles au thème. Il faut deux codes : ton Account ID et un jeton.")
         step(cf, 1, "Crée un compte gratuit Cloudflare (e-mail + mot de passe), puis confirme ton adresse e-mail.")
         cf.addView(linkButton("🌐  Créer un compte Cloudflare", "https://dash.cloudflare.com/sign-up"))
         step(cf, 2, "Ouvre la page Workers AI du tableau de bord. Ton « Account ID » (32 caractères) y est affiché avec un bouton pour le copier. Il apparaît aussi dans l'adresse de la page : dash.cloudflare.com/<Account ID>/… Tu peux copier l'adresse entière, l'appli trouvera l'ID.")
         cf.addView(linkButton("🌐  Ouvrir Workers AI", "https://dash.cloudflare.com/?to=/:account/ai/workers-ai"))
         val cfAccStatus = status(cf)
         val etAcc = field(cf, "Account ID (32 caractères)", prefs.getString("cf_account", "").orEmpty())
-        fun refreshAcc() = setStatus(cfAccStatus, etAcc.text.length == 32, "Account ID enregistré ✔", "Pas encore d'Account ID")
+        fun refreshAcc() = if (etAcc.text.isBlank() && Keys.builtInCf) setStatus(cfAccStatus, true, "Account ID intégré à l'appli ✔", "")
+            else setStatus(cfAccStatus, etAcc.text.length == 32, "Account ID enregistré ✔", "Pas encore d'Account ID")
         pasteRow(cf, etAcc, "📋  Coller l'Account ID") { v ->
             val id = Regex("[0-9a-f]{32}").find(v.lowercase())?.value ?: v
             if (id != v) etAcc.setText(id)
@@ -90,12 +83,13 @@ class TutorialActivity : Activity() {
         step(cf, 4, "Copie le jeton (il n'est affiché qu'une seule fois) et colle-le ici.")
         val cfTokStatus = status(cf)
         val etTok = field(cf, "Jeton Cloudflare", prefs.getString("cf_token", "").orEmpty())
-        fun refreshTok() = setStatus(cfTokStatus, etTok.text.length >= 30, "Jeton enregistré ✔ Cloudflare sera utilisé en priorité.", "Pas encore de jeton")
+        fun refreshTok() = if (etTok.text.isBlank() && Keys.builtInCf) setStatus(cfTokStatus, true, "Jeton intégré à l'appli ✔ Cloudflare est prêt.", "")
+            else setStatus(cfTokStatus, etTok.text.length >= 30, "Jeton enregistré ✔ Cloudflare sera utilisé en priorité.", "Pas encore de jeton")
         pasteRow(cf, etTok, "📋  Coller le jeton") { v ->
             prefs.edit().putString("cf_token", v).apply(); refreshTok()
         }
         refreshTok()
-        cf.addView(para("Ton jeton est personnel : partage-le seulement avec des proches, via la carte « Codes d’un ami ».", top = 10, color = ACCENT))
+        if (!Keys.builtInCf) cf.addView(para("Ton jeton est personnel : ne le donne pas.", top = 10, color = ACCENT))
 
         // ------------------------------------------------------------
         //  ② Pollinations (optionnel)
@@ -109,7 +103,8 @@ class TutorialActivity : Activity() {
         step(pol, 5, "Reviens ici et appuie sur « Coller ma clé ».")
         val polStatus = status(pol)
         val etPol = field(pol, "sk_…", prefs.getString("pol_key", "").orEmpty())
-        fun refreshPol() = setStatus(polStatus, etPol.text.isNotBlank(), "Clé enregistrée ✔ Les images seront en HD.", "Pas encore de clé")
+        fun refreshPol() = if (etPol.text.isBlank() && Keys.builtInPol) setStatus(polStatus, true, "Clé intégrée à l'appli ✔ Rien à faire.", "")
+            else setStatus(polStatus, etPol.text.isNotBlank(), "Clé enregistrée ✔ Les images seront en HD.", "Pas encore de clé")
         pasteRow(pol, etPol) { v ->
             if (!v.startsWith("sk_") && !v.startsWith("pk_")) toast("Ça ne ressemble pas à une clé Pollinations (sk_… ou pk_…), vérifie")
             prefs.edit().putString("pol_key", v).apply(); refreshPol()
@@ -117,7 +112,7 @@ class TutorialActivity : Activity() {
         refreshPol()
         pol.addView(para("Option : modèle d'image. Laisse « flux » (gratuit). « gptimage » ou « seedream » sont plus fidèles mais consomment des crédits Pollinations.", top = 14))
         val etModel = field(pol, "flux", prefs.getString("pol_model", "flux").orEmpty())
-        pol.addView(para("Ta clé est personnelle : ne la donne pas à tes amis, ils utiliseraient ton crédit. Chacun crée la sienne.", top = 10, color = ACCENT))
+        if (!Keys.builtInPol) pol.addView(para("Ta clé est personnelle : ne la donne pas.", top = 10, color = ACCENT))
 
         // ------------------------------------------------------------
         //  ② Facebook App ID
@@ -154,7 +149,7 @@ class TutorialActivity : Activity() {
         val share = card(root, "④  Partager l'appli à tes amis", "Soirée Story fonctionne sur Android (pas sur iPhone).")
         step(share, 1, "Envoie-leur le lien de téléchargement avec le bouton ci-dessous (WhatsApp, SMS, Messenger…).")
         step(share, 2, "Sur leur téléphone, ils ouvrent le fichier téléchargé et acceptent « Autoriser les applis de cette source ».")
-        step(share, 3, "Envoie-leur aussi tes codes (carte « Codes d'un ami » en haut), ou ils créent leur propre compte Cloudflare gratuit avec ce tutoriel.")
+        step(share, 3, "Les images IA sont déjà configurées dans l'appli. Ils doivent seulement ajouter leur propre App ID Facebook (③) pour ouvrir directement les stories.")
         step(share, 4, "Mises à jour : ouvrir le même lien et installer par-dessus. Leur agenda est conservé.")
         share.addView(actionButton("📤  Envoyer le lien de l'appli") {
             shareText("Je t'envoie Soirée Story, l'appli qui crée les annonces de soirées en story Insta/Facebook 🎉\nTélécharge-la ici (Android) : $APK_URL")
