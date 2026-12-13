@@ -49,6 +49,7 @@ abstract class ShareActivity : Activity() {
     private lateinit var cbFacebook: CheckBox
     private lateinit var spStyle: Spinner
     private lateinit var btnGenerate: Button
+    private lateinit var btnPublish: Button
 
     private var background: Bitmap? = null
     private var bgKey: String = ""
@@ -88,6 +89,8 @@ abstract class ShareActivity : Activity() {
         cbFacebook = findViewById(R.id.cbFacebook)
         spStyle = findViewById(R.id.spStyle)
         btnGenerate = findViewById(R.id.btnGenerate)
+        btnPublish = findViewById(R.id.btnPublish)
+        btnPublish.visibility = View.GONE
 
         val styles = ImageGen.STYLES.keys.toList()
         spStyle.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_item, styles).apply {
@@ -107,7 +110,7 @@ abstract class ShareActivity : Activity() {
             generate(force = true, explicit = true)
         }
         findViewById<Button>(R.id.btnSave).setOnClickListener { freshPoster { saveToGallery(it) } }
-        findViewById<Button>(R.id.btnPublish).setOnClickListener { freshPoster { publishPoster(it) } }
+        btnPublish.setOnClickListener { freshPoster { publishPoster(it) } }
         findViewById<Button>(R.id.btnPreview).setOnClickListener { openPreview() }
         ivPreview.setOnClickListener { openPreview() }
     }
@@ -159,6 +162,9 @@ abstract class ShareActivity : Activity() {
                 if (poster == null) { tvStatus.text = "Erreur de mise en page"; return@post }
                 ivPreview.setImageBitmap(poster)
                 actions.visibility = View.VISIBLE
+                showReadyState()
+                scrollToPreview()
+                onPosterReady(poster)
                 val err = lastError
                 tvStatus.text = when {
                     err != null && err.startsWith("FREE:") -> "Style : $lastStyle. Image en basse définition : ${err.removePrefix("FREE:")}."
@@ -178,7 +184,44 @@ abstract class ShareActivity : Activity() {
         if (bgKey != currentKey()) { generate(force = false, explicit = false, then = action); return }
         val poster = renderPoster(background, seed)
         ivPreview.setImageBitmap(poster)
+        onPosterReady(poster)
         action(poster)
+    }
+
+    /** Illustration actuelle et sa clé (pour l'enregistrer avec la soirée). */
+    protected fun currentBackground(): Pair<Bitmap?, String> = background to bgKey
+
+    /** Reprend une illustration déjà créée (soirée rouverte depuis l'agenda) et affiche son affiche. */
+    protected fun restoreImages(poster: Bitmap?, bg: Bitmap?, key: String?) {
+        if (bg != null && key != null) { background = bg; bgKey = key }
+        if (poster != null) {
+            previewBox.visibility = View.VISIBLE
+            ivPreview.setImageBitmap(poster)
+            actions.visibility = View.VISIBLE
+            tvStatus.text = "Image enregistrée de cette soirée. Modifie un champ puis « Mettre à jour », ou publie-la telle quelle."
+            showReadyState()
+        }
+    }
+
+    /** Appelé à chaque nouvelle image composée (pour l'enregistrer dans l'agenda, par ex.). */
+    protected open fun onPosterReady(poster: Bitmap) {}
+
+    /** Une image existe : on affiche « Publier » et « Générer » passe au second plan. */
+    private fun showReadyState() {
+        btnPublish.visibility = View.VISIBLE
+        btnGenerate.setBackgroundResource(R.drawable.btn_secondary)
+        btnGenerate.setTextColor(0xFFF5F0FA.toInt())
+        btnGenerate.text = "✨  Mettre à jour"
+    }
+
+    private fun scrollToPreview() {
+        val scroll = findViewById<android.widget.ScrollView>(R.id.scroll) ?: return
+        scroll.post {
+            val r = android.graphics.Rect()
+            previewBox.getDrawingRect(r)
+            try { scroll.offsetDescendantRectToMyCoords(previewBox, r) } catch (e: Exception) { return@post }
+            scroll.smoothScrollTo(0, (r.top - 16 * resources.displayMetrics.density).toInt().coerceAtLeast(0))
+        }
     }
 
     private fun openPreview() {
@@ -189,7 +232,7 @@ abstract class ShareActivity : Activity() {
     //  Publication en story
     // ------------------------------------------------------------------
 
-    private fun publishPoster(poster: Bitmap) {
+    protected fun publishPoster(poster: Bitmap) {
         val insta = cbInsta.isChecked
         val fb = cbFacebook.isChecked
         if (!insta && !fb) { toast("Coche au moins Instagram ou Facebook"); return }

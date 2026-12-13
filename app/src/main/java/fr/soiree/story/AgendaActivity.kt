@@ -46,6 +46,7 @@ class AgendaActivity : ShareActivity() {
         findViewById<Button>(R.id.btnSettings).setOnClickListener { openSettings() }
         findViewById<Button>(R.id.btnPrev).setOnClickListener { month.add(Calendar.MONTH, -1); refresh() }
         findViewById<Button>(R.id.btnNext).setOnClickListener { month.add(Calendar.MONTH, 1); refresh() }
+        findViewById<Button>(R.id.btnGenerate).text = "✨  Générer l'agenda"
         findViewById<Button>(R.id.btnAddEvent).setOnClickListener {
             startActivity(Intent(this, MainActivity::class.java).putExtra(MainActivity.EXTRA_NEW, true))
         }
@@ -62,67 +63,103 @@ class AgendaActivity : ShareActivity() {
         tvMonth.text = Fmt.month(month) + " " + month.get(Calendar.YEAR)
         llEvents.removeAllViews()
         val list = events()
+        findViewById<TextView>(R.id.tvCount).text = when (list.size) {
+            0 -> "Aucune soirée"
+            1 -> "1 soirée"
+            else -> "${list.size} soirées"
+        }
         tvEmpty.visibility = if (list.isEmpty()) android.view.View.VISIBLE else android.view.View.GONE
         val d = resources.displayMetrics.density
+        fun dp(v: Int) = (v * d).toInt()
         for (ev in list) {
             val row = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                setBackgroundResource(R.drawable.field)
-                setPadding((12 * d).toInt(), (10 * d).toInt(), (12 * d).toInt(), (10 * d).toInt())
+                setBackgroundResource(R.drawable.card_bg)
+                setPadding(dp(10), dp(10), dp(12), dp(10))
                 isClickable = true
             }
+            // Vignette de l'affiche (ou la date si pas encore d'image)
+            val thumbBox = android.widget.FrameLayout(this)
             val chip = TextView(this).apply {
                 text = Fmt.dayAbbr(ev.time) + "\n" + Fmt.dayNum(ev.time)
                 gravity = Gravity.CENTER
-                setTextColor(0xFFFFFFFF.toInt())
-                textSize = 15f
+                setTextColor(0xFFFFFFFF.toInt()); textSize = 15f
                 setTypeface(typeface, android.graphics.Typeface.BOLD)
                 setBackgroundResource(R.drawable.btn_primary)
             }
-            row.addView(chip, LinearLayout.LayoutParams((56 * d).toInt(), (56 * d).toInt()))
+            val thumb = android.widget.ImageView(this).apply {
+                scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
+                clipToOutline = true
+                outlineProvider = object : android.view.ViewOutlineProvider() {
+                    override fun getOutline(v: android.view.View, o: android.graphics.Outline) {
+                        o.setRoundRect(0, 0, v.width, v.height, 10 * d)
+                    }
+                }
+                visibility = android.view.View.GONE
+            }
+            thumbBox.addView(chip, android.widget.FrameLayout.LayoutParams(-1, -1))
+            thumbBox.addView(thumb, android.widget.FrameLayout.LayoutParams(-1, -1))
+            row.addView(thumbBox, LinearLayout.LayoutParams(dp(54), dp(96)))
+            if (EventStore.hasPoster(this, ev.id)) {
+                val ctx = applicationContext
+                kotlin.concurrent.thread {
+                    val bmp = EventStore.loadPoster(ctx, ev.id, maxWidth = 160)
+                    if (bmp != null) main.post { thumb.setImageBitmap(bmp); thumb.visibility = android.view.View.VISIBLE }
+                }
+            }
+
             val texts = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
-                setPadding((14 * d).toInt(), 0, 0, 0)
+                setPadding(dp(14), 0, dp(6), 0)
             }
             texts.addView(TextView(this).apply {
+                text = Fmt.longDate(ev.time) + " · " + Fmt.hour(ev.time)
+                setTextColor(0xFFFF8FB3.toInt()); textSize = 13f
+                setTypeface(typeface, android.graphics.Typeface.BOLD)
+            })
+            texts.addView(TextView(this).apply {
                 text = ev.displayTitle()
-                setTextColor(0xFFF5F0FA.toInt()); textSize = 17f
+                setTextColor(0xFFF5F0FA.toInt()); textSize = 18f
                 setTypeface(typeface, android.graphics.Typeface.BOLD)
                 maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END
             })
             texts.addView(TextView(this).apply {
-                text = Fmt.hour(ev.time) + " · " + ev.place
+                text = "📍 " + ev.place
                 setTextColor(0xFFA99BBC.toInt()); textSize = 14f
                 maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END
             })
             row.addView(texts, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-            row.addView(TextView(this).apply {
-                text = "›"; textSize = 24f; setTextColor(0xFFFF3D7F.toInt())
-            })
+            row.addView(TextView(this).apply { text = "›"; textSize = 26f; setTextColor(0xFFFF3D7F.toInt()) })
 
-            row.setOnClickListener {
-                startActivity(Intent(this, MainActivity::class.java).putExtra(MainActivity.EXTRA_EVENT_ID, ev.id))
-            }
-            row.setOnLongClickListener {
-                AlertDialog.Builder(this)
-                    .setTitle("Supprimer cette soirée ?")
-                    .setMessage(ev.displayTitle() + " — " + Fmt.longDate(ev.time))
-                    .setPositiveButton("Supprimer") { _, _ -> EventStore.delete(this, ev.id); refresh() }
-                    .setNegativeButton("Annuler", null)
-                    .show()
-                true
-            }
+            row.setOnClickListener { openEvent(ev) }
             val lp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
-            lp.bottomMargin = (8 * d).toInt()
+            lp.bottomMargin = dp(10)
             llEvents.addView(row, lp)
         }
-        if (list.isNotEmpty()) {
-            llEvents.addView(TextView(this).apply {
-                text = "Touche une soirée pour la modifier ou créer sa story. Appui long pour la supprimer."
-                setTextColor(0xFFA99BBC.toInt()); textSize = 13f
-                gravity = Gravity.CENTER
-            })
+    }
+
+    /** Aperçu plein écran de l'image de la soirée, avec Repartager / Modifier / Supprimer. */
+    private fun openEvent(ev: SavedEvent) {
+        val edit = { startActivity(Intent(this, MainActivity::class.java).putExtra(MainActivity.EXTRA_EVENT_ID, ev.id)) }
+        val ctx = applicationContext
+        kotlin.concurrent.thread {
+            val poster = EventStore.loadPoster(ctx, ev.id)
+            main.post {
+                if (poster == null) {
+                    toast("Pas encore d'image pour cette soirée : génère-la")
+                    edit()
+                    return@post
+                }
+                StoryPreview.show(
+                    this, poster,
+                    backLabel = "✏  Modifier",
+                    publishLabel = "🔁  Repartager",
+                    onBack = edit,
+                    title = ev.displayTitle() + " · " + Fmt.longDate(ev.time),
+                    onDelete = { EventStore.delete(this, ev.id); refresh(); toast("Soirée supprimée") },
+                ) { publishPoster(poster) }
+            }
         }
     }
 

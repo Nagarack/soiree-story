@@ -84,7 +84,55 @@ object EventStore {
         write(ctx, list)
     }
 
-    fun delete(ctx: Context, id: Long) = write(ctx, all(ctx).filter { it.id != id })
+    fun delete(ctx: Context, id: Long) {
+        write(ctx, all(ctx).filter { it.id != id })
+        posterFile(ctx, id).delete()
+        bgFile(ctx, id).delete()
+        prefs(ctx).edit().remove("bgkey_$id").apply()
+    }
+
+    // ---- Images enregistrées de chaque soirée ----
+
+    private fun dir(ctx: Context) = java.io.File(ctx.filesDir, "posters").apply { mkdirs() }
+    fun posterFile(ctx: Context, id: Long) = java.io.File(dir(ctx), "$id.jpg")
+    private fun bgFile(ctx: Context, id: Long) = java.io.File(dir(ctx), "${id}_bg.jpg")
+
+    /** Enregistre l'affiche finale et l'illustration seule (pour pouvoir modifier le texte plus tard). */
+    fun saveImages(ctx: Context, id: Long, poster: android.graphics.Bitmap, background: android.graphics.Bitmap?, bgKey: String) {
+        try {
+            java.io.FileOutputStream(posterFile(ctx, id)).use { poster.compress(android.graphics.Bitmap.CompressFormat.JPEG, 92, it) }
+            if (background != null) {
+                java.io.FileOutputStream(bgFile(ctx, id)).use { background.compress(android.graphics.Bitmap.CompressFormat.JPEG, 92, it) }
+                prefs(ctx).edit().putString("bgkey_$id", bgKey).apply()
+            }
+        } catch (e: Exception) { }
+    }
+
+    fun hasPoster(ctx: Context, id: Long) = posterFile(ctx, id).exists()
+
+    /** Charge l'affiche (réduite si maxWidth est donné, pour les vignettes). */
+    fun loadPoster(ctx: Context, id: Long, maxWidth: Int = 0): android.graphics.Bitmap? {
+        val f = posterFile(ctx, id)
+        if (!f.exists()) return null
+        val opts = android.graphics.BitmapFactory.Options()
+        if (maxWidth > 0) {
+            opts.inJustDecodeBounds = true
+            android.graphics.BitmapFactory.decodeFile(f.absolutePath, opts)
+            var sample = 1
+            while (opts.outWidth / (sample * 2) >= maxWidth) sample *= 2
+            opts.inJustDecodeBounds = false
+            opts.inSampleSize = sample
+        }
+        return try { android.graphics.BitmapFactory.decodeFile(f.absolutePath, opts) } catch (e: Exception) { null }
+    }
+
+    fun loadBackground(ctx: Context, id: Long): Pair<android.graphics.Bitmap, String>? {
+        val f = bgFile(ctx, id)
+        val key = prefs(ctx).getString("bgkey_$id", null) ?: return null
+        if (!f.exists()) return null
+        val b = try { android.graphics.BitmapFactory.decodeFile(f.absolutePath) } catch (e: Exception) { null } ?: return null
+        return b to key
+    }
 
     private fun write(ctx: Context, list: List<SavedEvent>) {
         val arr = JSONArray()

@@ -27,7 +27,6 @@ class MainActivity : ShareActivity() {
     private lateinit var tvTime: TextView
     private lateinit var etPlace: EditText
     private lateinit var etDetails: EditText
-    private lateinit var btnAddAgenda: Button
 
     private val cal: Calendar = Calendar.getInstance()
     private var dateSet = false
@@ -50,7 +49,6 @@ class MainActivity : ShareActivity() {
         tvTime = findViewById(R.id.tvTime)
         etPlace = findViewById(R.id.etPlace)
         etDetails = findViewById(R.id.etDetails)
-        btnAddAgenda = findViewById(R.id.btnAddAgenda)
 
         val placeAdapter = PlaceAdapter(this@MainActivity) { biasLocation() }
         (etPlace as android.widget.AutoCompleteTextView).apply {
@@ -72,7 +70,10 @@ class MainActivity : ShareActivity() {
         findViewById<Button>(R.id.btnVoice).setOnClickListener { startVoice() }
         tvDate.setOnClickListener { pickDate() }
         tvTime.setOnClickListener { pickTime() }
-        btnAddAgenda.setOnClickListener { saveToAgenda() }
+        findViewById<Button>(R.id.btnNew).setOnClickListener {
+            startActivity(Intent(this, MainActivity::class.java).putExtra(EXTRA_NEW, true))
+            finish()
+        }
         findViewById<Button>(R.id.btnSettings).setOnClickListener { openSettings() }
         findViewById<Button>(R.id.btnAgenda).setOnClickListener {
             startActivity(Intent(this, AgendaActivity::class.java))
@@ -104,15 +105,16 @@ class MainActivity : ShareActivity() {
         editingId = ev.id
         etTheme.setText(ev.theme)
         etTitle.setText(ev.title)
-        etPlace.setText(ev.place)
+        (etPlace as? android.widget.AutoCompleteTextView)?.setText(ev.place, false) ?: etPlace.setText(ev.place)
         etDetails.setText(ev.details)
         cal.timeInMillis = ev.time
         dateSet = true; timeSet = true
         tvDate.text = Fmt.longDate(ev.time)
         tvTime.text = Fmt.hour(ev.time)
-        findViewById<TextView>(R.id.tvHeader).text = "Modifier la soirée"
-        findViewById<TextView>(R.id.tvSub).text = "Enregistrée dans ton agenda"
-        btnAddAgenda.text = "📌  Mettre à jour dans l'agenda"
+        findViewById<TextView>(R.id.tvHeader).text = ev.displayTitle()
+        findViewById<TextView>(R.id.tvSub).text = "Dans ton agenda · " + Fmt.longDate(ev.time)
+        val bg = EventStore.loadBackground(this, ev.id)
+        restoreImages(EventStore.loadPoster(this, ev.id), bg?.first, bg?.second)
     }
 
     // ------------------------------------------------------------------
@@ -279,20 +281,27 @@ class MainActivity : ShareActivity() {
     override fun renderPoster(bg: Bitmap?, seed: Int): Bitmap =
         PosterRenderer.render(party!!, bg, seed)
 
-    private fun saveToAgenda() {
-        if (!validate()) return
+    /**
+     * Chaque image générée ajoute (ou met à jour) la soirée dans l'agenda,
+     * avec son affiche et son illustration.
+     */
+    override fun onPosterReady(poster: Bitmap) {
+        val p = party ?: return
+        val isNew = editingId == null
         val id = editingId ?: System.currentTimeMillis()
+        editingId = id
         EventStore.save(this, SavedEvent(
             id = id,
             time = cal.timeInMillis,
-            theme = etTheme.text.toString().trim(),
-            title = etTitle.text.toString().trim(),
-            place = etPlace.text.toString().trim(),
-            details = etDetails.text.toString().trim(),
+            theme = p.theme,
+            title = p.title,
+            place = p.place,
+            details = p.details,
         ))
-        val wasEditing = editingId != null
-        editingId = id
-        btnAddAgenda.text = "📌  Mettre à jour dans l'agenda"
-        toast(if (wasEditing) "Soirée mise à jour dans l'agenda ✔" else "Soirée ajoutée à l'agenda de ${Fmt.month(cal)} ✔")
+        val (bg, key) = currentBackground()
+        val ctx = applicationContext
+        kotlin.concurrent.thread { EventStore.saveImages(ctx, id, poster, bg, key) }
+        findViewById<TextView>(R.id.tvSub).text = "Dans ton agenda · " + Fmt.longDate(cal.timeInMillis)
+        if (isNew) toast("Ajoutée à l'agenda ✔  Pour une autre soirée, appuie sur ＋")
     }
 }

@@ -84,7 +84,16 @@ class StoryChrome(context: Context) : View(context) {
 object StoryPreview {
 
     /** Ouvre l'aperçu plein écran. onPublish est appelé si l'utilisateur appuie sur Publier. */
-    fun show(activity: Activity, poster: Bitmap, onPublish: () -> Unit) {
+    fun show(
+        activity: Activity,
+        poster: Bitmap,
+        backLabel: String = "✏  Modifier",
+        publishLabel: String = "🚀  Publier",
+        onBack: (() -> Unit)? = null,
+        title: String? = null,
+        onDelete: (() -> Unit)? = null,
+        onPublish: () -> Unit,
+    ) {
         val dialog = Dialog(activity, android.R.style.Theme_Black_NoTitleBar_Fullscreen)
         val d = activity.resources.displayMetrics.density
         fun dp(v: Int) = (v * d).toInt()
@@ -105,6 +114,35 @@ object StoryPreview {
         frame.addView(image, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         frame.addView(chrome, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         holder.addView(frame, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.CENTER))
+        if (title != null || onDelete != null) {
+            val top = LinearLayout(activity).apply {
+                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(16), dp(10), dp(8), dp(6))
+            }
+            top.addView(android.widget.TextView(activity).apply {
+                text = title.orEmpty(); textSize = 16f; setTextColor(Color.WHITE)
+                setTypeface(typeface, Typeface.BOLD); maxLines = 1
+                ellipsize = android.text.TextUtils.TruncateAt.END
+            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            if (onDelete != null) top.addView(Button(activity).apply {
+                text = "🗑"; textSize = 18f; setTextColor(Color.WHITE)
+                setBackgroundColor(Color.TRANSPARENT)
+                setOnClickListener {
+                    android.app.AlertDialog.Builder(activity)
+                        .setTitle("Supprimer cette soirée ?")
+                        .setMessage("Elle sera retirée de l'agenda avec son image.")
+                        .setPositiveButton("Supprimer") { _, _ -> dialog.dismiss(); onDelete() }
+                        .setNegativeButton("Annuler", null)
+                        .show()
+                }
+            }, LinearLayout.LayoutParams(dp(48), dp(48)))
+            top.addView(Button(activity).apply {
+                text = "✕"; textSize = 18f; setTextColor(Color.WHITE)
+                setBackgroundColor(Color.TRANSPARENT)
+                setOnClickListener { dialog.dismiss() }
+            }, LinearLayout.LayoutParams(dp(48), dp(48)))
+            root.addView(top)
+        }
         root.addView(holder, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
 
         // Toucher l'image = afficher / masquer l'interface Instagram
@@ -117,15 +155,15 @@ object StoryPreview {
             setPadding(dp(16), dp(12), dp(16), dp(16))
         }
         val back = Button(activity).apply {
-            text = "✏  Modifier"
+            text = backLabel
             isAllCaps = false
             textSize = 16f
             setTextColor(Color.WHITE)
             setBackgroundResource(R.drawable.btn_secondary)
-            setOnClickListener { dialog.dismiss() }
+            setOnClickListener { dialog.dismiss(); onBack?.invoke() }
         }
         val publish = Button(activity).apply {
-            text = "🚀  Publier"
+            text = publishLabel
             isAllCaps = false
             textSize = 16f
             setTypeface(typeface, Typeface.BOLD)
