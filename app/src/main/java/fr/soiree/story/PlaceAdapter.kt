@@ -22,6 +22,10 @@ class PlaceAdapter(
 ) : ArrayAdapter<String>(context, android.R.layout.simple_dropdown_item_1line) {
 
     private val items = ArrayList<String>()
+    private val types = java.util.concurrent.ConcurrentHashMap<String, String>()
+
+    /** Type du lieu suggéré (ex. "amenity:bar", "shop:alcohol"), si connu. */
+    fun typeOf(label: String): String = types[label].orEmpty()
 
     override fun getCount() = items.size
     override fun getItem(position: Int): String = items[position]
@@ -98,6 +102,8 @@ class PlaceAdapter(
                 val parts = listOf(name, street, city).filter { it.isNotBlank() }.distinct()
                 if (parts.isEmpty()) continue
                 val label = parts.joinToString(", ")
+                val k = p.optString("osm_key"); val v = p.optString("osm_value")
+                if (v.isNotBlank()) types[label] = "$k:$v"
                 if (p.optString("countrycode").equals("FR", true)) fr += label else other += label
             }
             return fr + other // les lieux en France d'abord

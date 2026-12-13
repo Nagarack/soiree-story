@@ -60,7 +60,7 @@ object ImageGen {
     }
 
     /** Renvoie (prompt anglais détaillé, nom du style utilisé). */
-    fun buildPrompt(theme: String, styleName: String, key: String, agenda: Boolean, cf: Cf? = null): Pair<String, String> {
+    fun buildPrompt(theme: String, styleName: String, key: String, agenda: Boolean, cf: Cf? = null, venue: String = "", venueType: String = ""): Pair<String, String> {
         val auto = styleName == AUTO || styleName !in realStyles
         val square = cf != null && cf.ok
         val subject = if (agenda)
@@ -84,9 +84,12 @@ object ImageGen {
             "foreground, midground and background layers, props, decor and costumes typical of the theme, " +
             "dramatic lighting and many small details that reward a close look. " +
             "Include every element the user mentions. Be concrete and specific to the theme, never generic. " +
+            (if (venue.isNotBlank()) "The party takes place at this venue: \"$venue\"" +
+                (if (venueType.isNotBlank()) " (OpenStreetMap category: $venueType)" else "") +
+                ". Set the scene in a setting coherent with this kind of venue (for example the interior of a bar or pub with its counter, bottles and tables, a nightclub dance floor, a restaurant dining room, a wine and beer shop with a tasting bar, a beach, a garden, a village hall...), deduced from the category or from the venue's name, and blend the party theme into that setting. Never write the venue's name in the image. " else "") +
             "$composition " +
             "Absolutely no text, letters, numbers, logos or signs with writing. Maximum 110 words for the prompt. " + styleRule
-        val user = "Thème de la soirée : $theme"
+        val user = "Thème de la soirée : $theme" + (if (venue.isNotBlank()) "\nLieu : $venue" + (if (venueType.isNotBlank()) " ($venueType)" else "") else "")
         val viaCf = if (cf != null && cf.ok) (try { askCloudflare(system, user, cf) } catch (e: Exception) { null }) else null
         val llm = (viaCf ?: (try { askLlm(system, user, key) } catch (e: Exception) { null })
             ?: if (key.isNotBlank()) (try { askLlm(system, user, "") } catch (e: Exception) { null }) else null)?.trim()
@@ -112,7 +115,7 @@ object ImageGen {
         }
 
         // Repli si l'IA texte ne répond pas
-        return ("Complex richly detailed party scene, theme: $theme. " +
+        return ("Complex richly detailed party scene, theme: $theme" + (if (venue.isNotBlank()) ", set in a venue like $venue ${venueType.substringAfter(':')}" else "") + ". " +
             "Main subject in the center, many secondary elements, characters in costume, props and decor typical of $theme, " +
             "foreground and background layers, dramatic festive lighting, intricate details, no text, no letters. ${realStyles[chosen]}") to chosen
     }
@@ -219,8 +222,8 @@ object ImageGen {
     //  2. Génération de l'image
     // ---------------------------------------------------------------
 
-    fun generate(theme: String, styleName: String, seed: Int, key: String, model: String, agenda: Boolean = false, cf: Cf? = null): Result {
-        val (prompt, chosen) = buildPrompt(theme, styleName, key, agenda, cf)
+    fun generate(theme: String, styleName: String, seed: Int, key: String, model: String, agenda: Boolean = false, cf: Cf? = null, venue: String = "", venueType: String = ""): Result {
+        val (prompt, chosen) = buildPrompt(theme, styleName, key, agenda, cf, venue, venueType)
         var cfError: String? = null
         if (cf != null && cf.ok) {
             val c = fetchCloudflare(prompt, seed, cf)

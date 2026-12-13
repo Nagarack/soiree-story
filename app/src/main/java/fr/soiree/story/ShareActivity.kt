@@ -68,6 +68,8 @@ abstract class ShareActivity : Activity() {
     /** Compose l'image finale à partir du fond (null = fond de secours). */
     protected abstract fun renderPoster(bg: Bitmap?, seed: Int): Bitmap
     protected open val agendaMode = false
+    /** Lieu de la soirée et son type, pour adapter le décor de l'image. */
+    protected open fun imageVenue(): Pair<String, String> = "" to ""
     protected abstract val screenKey: String
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -111,7 +113,7 @@ abstract class ShareActivity : Activity() {
     }
 
     private fun style(): String = spStyle.selectedItem?.toString() ?: ImageGen.STYLES.keys.first()
-    private fun currentKey(): String = imageTheme() + "|" + style() + "|" + polKey().hashCode() + "|" + model() + "|" + cf().hashCode()
+    private fun currentKey(): String = imageTheme() + "|" + imageVenue().first + "|" + style() + "|" + polKey().hashCode() + "|" + model() + "|" + cf().hashCode()
     protected fun polKey(): String = Keys.polKey(this)
     private fun model(): String = prefs.getString("pol_model", "flux")?.trim().orEmpty().ifBlank { "flux" }
     protected fun cf() = ImageGen.Cf(Keys.cfAccount(this), Keys.cfToken(this))
@@ -132,6 +134,7 @@ abstract class ShareActivity : Activity() {
         val fetch = force || bgKey != key || (explicit && background == null)
         val theme = imageTheme()
         val st = style()
+        val (venue, venueType) = imageVenue()
 
         busy = true
         previewBox.visibility = View.VISIBLE
@@ -142,7 +145,7 @@ abstract class ShareActivity : Activity() {
         val s = seed
         thread {
             if (fetch) {
-                val r = ImageGen.generate(theme, st, s, polKey(), model(), agendaMode, cf())
+                val r = ImageGen.generate(theme, st, s, polKey(), model(), agendaMode, cf(), venue, venueType)
                 background = r.bitmap
                 lastError = r.error
                 lastStyle = r.style

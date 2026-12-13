@@ -26,6 +26,7 @@ class AgendaActivity : ShareActivity() {
     @Volatile private var snapTheme = ""
     @Volatile private var snapMonth = ""
     @Volatile private var snapYear = 0
+    @Volatile private var snapVenue = ""
 
     override val screenKey = "agenda"
     override val agendaMode = true
@@ -143,6 +144,7 @@ class AgendaActivity : ShareActivity() {
             "programme des soirées de ${monthName.lowercase(Locale.FRENCH)} : " +
                 list.map { it.theme }.distinct().take(4).joinToString(", ")
         }
+        snapVenue = list.groupingBy { it.place.trim() }.eachCount().maxByOrNull { it.value }?.key.orEmpty()
         snapMonth = monthName
         snapYear = month.get(Calendar.YEAR)
         snapshot = list.map {
@@ -157,6 +159,9 @@ class AgendaActivity : ShareActivity() {
     }
 
     override fun imageTheme(): String = snapTheme
+
+    override fun imageVenue(): Pair<String, String> =
+        snapVenue to prefs.getString(placeTypeKey(snapVenue), "").orEmpty()
 
     override fun renderPoster(bg: Bitmap?, seed: Int): Bitmap =
         PosterRenderer.renderAgenda(snapTheme, snapMonth, snapYear, snapshot, bg, seed)

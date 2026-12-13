@@ -11,6 +11,9 @@ import android.widget.TextView
 import java.util.Calendar
 
 /** Écran "Soirée" : créer l'annonce d'une soirée. */
+/** Clé de préférence où l'on garde le type d'un lieu choisi dans les suggestions. */
+fun placeTypeKey(place: String) = "ptype_" + place.trim().lowercase()
+
 class MainActivity : ShareActivity() {
 
     companion object {
@@ -49,8 +52,14 @@ class MainActivity : ShareActivity() {
         etDetails = findViewById(R.id.etDetails)
         btnAddAgenda = findViewById(R.id.btnAddAgenda)
 
+        val placeAdapter = PlaceAdapter(this@MainActivity) { biasLocation() }
         (etPlace as android.widget.AutoCompleteTextView).apply {
-            setAdapter(PlaceAdapter(this@MainActivity) { biasLocation() })
+            setAdapter(placeAdapter)
+            setOnItemClickListener { _, _, pos, _ ->
+                val label = placeAdapter.getItem(pos)
+                val t = placeAdapter.typeOf(label)
+                if (t.isNotBlank()) prefs.edit().putString(placeTypeKey(label), t).apply()
+            }
             threshold = 3
             setOnFocusChangeListener { _, has -> if (has) askLocationOnce() }
         }
@@ -261,6 +270,11 @@ class MainActivity : ShareActivity() {
     }
 
     override fun imageTheme(): String = party?.theme ?: etTheme.text.toString().trim()
+
+    override fun imageVenue(): Pair<String, String> {
+        val place = party?.place ?: etPlace.text.toString().trim()
+        return place to prefs.getString(placeTypeKey(place), "").orEmpty()
+    }
 
     override fun renderPoster(bg: Bitmap?, seed: Int): Bitmap =
         PosterRenderer.render(party!!, bg, seed)
