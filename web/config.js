@@ -1,1 +1,0 @@
-window.SOIREE_API = "";

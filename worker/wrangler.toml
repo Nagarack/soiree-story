@@ -1,9 +1,0 @@
-# Serveur de l'appli web Soirée Story (Cloudflare Worker, offre gratuite).
-# Les clés restent ici, côté serveur : elles n'apparaissent jamais dans l'appli web.
-name = "soiree-story-api"
-main = "src/index.js"
-compatibility_date = "2024-11-01"
-workers_dev = true
-
-[ai]
-binding = "AI"
