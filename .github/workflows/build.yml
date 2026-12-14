@@ -2,6 +2,7 @@ name: Construire l'APK
 
 on:
   push:
+    paths-ignore: ["web/**", "worker/**", ".github/workflows/web.yml"]
   workflow_dispatch:
 
 permissions:

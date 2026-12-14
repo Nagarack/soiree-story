@@ -1,0 +1,58 @@
+name: Appli web (iPhone)
+
+on:
+  push:
+    branches: [main]
+    paths: ["web/**", "worker/**", ".github/workflows/web.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.pages.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Déployer le serveur (Cloudflare Worker, gratuit)
+        id: worker
+        working-directory: worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CF_DEPLOY_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
+          POLLINATIONS_KEY: ${{ secrets.POLLINATIONS_KEY }}
+        run: |
+          set -o pipefail
+          npx --yes wrangler@3 deploy 2>&1 | tee deploy.log
+          URL=$(grep -oE 'https://[a-zA-Z0-9.-]+\.workers\.dev' deploy.log | head -1)
+          echo "Adresse du serveur : $URL"
+          echo "url=$URL" >> "$GITHUB_OUTPUT"
+          if [ -n "$POLLINATIONS_KEY" ]; then
+            printf '%s' "$POLLINATIONS_KEY" | npx --yes wrangler@3 secret put POLLINATIONS_KEY
+          fi
+
+      - name: Relier l'appli web au serveur
+        run: echo "window.SOIREE_API = \"${{ steps.worker.outputs.url }}\";" > web/config.js
+
+      - uses: actions/configure-pages@v5
+        id: pages
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: web
+
+      - uses: actions/deploy-pages@v4
