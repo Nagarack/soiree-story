@@ -292,4 +292,123 @@ object ImageGen {
             conn?.disconnect()
         }
     }
+    // ===============================================================
+    //  Photo de l'utilisateur modifiée par l'IA
+    // ===============================================================
+
+    enum class PhotoMode(val label: String) {
+        TRANSFORM("✨ L'IA transforme ma photo"),
+        RETOUCH("🎨 L'IA la retouche légèrement"),
+        RAW("📷 Ma photo telle quelle");
+        companion object { fun from(n: String?) = values().firstOrNull { it.name == n } ?: TRANSFORM }
+    }
+
+    fun scaleMax(b: Bitmap, max: Int): Bitmap {
+        val m = maxOf(b.width, b.height)
+        if (m <= max) return b
+        val f = max.toFloat() / m
+        return Bitmap.createScaledBitmap(b, (b.width * f).toInt().coerceAtLeast(1), (b.height * f).toInt().coerceAtLeast(1), true)
+    }
+
+    private fun jpeg(b: Bitmap, q: Int = 90): ByteArray {
+        val out = java.io.ByteArrayOutputStream()
+        b.compress(Bitmap.CompressFormat.JPEG, q, out)
+        return out.toByteArray()
+    }
+
+    /** Consigne de retouche écrite par l'IA texte (elle ne voit pas la photo, elle décrit la transformation). */
+    private fun buildEditPrompt(theme: String, styleName: String, key: String, cf: Cf?, venue: String, venueType: String, mode: PhotoMode): Pair<String, String> {
+        val chosen = when {
+            mode == PhotoMode.RETOUCH -> "Photo réaliste"
+            styleName == AUTO || styleName !in realStyles -> guessStyle(theme)
+            else -> styleName
+        }
+        val style = realStyles[chosen].orEmpty()
+        val how = if (mode == PhotoMode.TRANSFORM)
+            "Transform the reference photo into a party scene for this theme: keep the same people (faces, poses, number of people) and the overall composition recognizable, but restyle the whole image, give everyone costumes and accessories typical of the theme, and add themed decor, props, lighting and atmosphere all around. Visual style: $style."
+        else
+            "Keep the reference photo realistic and almost identical (same people, faces, framing and place). Only enhance it for a festive night: warmer party lighting and colors, and a few subtle themed decorations (lights, garlands, confetti, props typical of the theme) blended naturally into the scene."
+        val system = "You are an expert photo editor. The user will give a photo (you cannot see it) to an image-editing AI, to make the illustration of an Instagram story announcing a party. " +
+            "Write ONE English editing instruction for that AI, starting with a verb. $how " +
+            (if (venue.isNotBlank()) "The party takes place at \"$venue\"" + (if (venueType.isNotBlank()) " ($venueType)" else "") + ": keep the setting coherent with this kind of venue. " else "") +
+            "Never add text, letters, numbers, logos or signs with writing. Maximum 90 words. Answer with the instruction only."
+        val llm = askText(system, "Thème de la soirée : $theme", key, cf)?.trim()?.trim('"')?.replace(Regex("\\s+"), " ")
+        val fallback = (if (mode == PhotoMode.TRANSFORM) "Transform this photo into a $theme themed party scene, keep the same people and composition recognizable, add costumes, decor, props and festive lighting typical of $theme. $style"
+            else "Keep this photo realistic and almost identical, only add warm festive party lighting and a few subtle $theme decorations. $style") + ", no text, no letters"
+        return (if (!llm.isNullOrBlank() && llm.length > 30) llm.take(900) else fallback) to chosen
+    }
+
+    /** FLUX.2 [klein] : retouche guidée par la photo (envoyée en pièce jointe, multipart). */
+    private fun fetchKlein(prompt: String, photo: Bitmap, cf: Cf, w: Int, h: Int): Bitmap? {
+        val boundary = "----soiree" + System.currentTimeMillis()
+        val conn = (URL(cf.url("@cf/black-forest-labs/flux-2-klein-4b")).openConnection() as HttpURLConnection).apply {
+            requestMethod = "POST"; doOutput = true
+            connectTimeout = 15_000; readTimeout = 150_000
+            setRequestProperty("Authorization", "Bearer ${cf.token.trim()}")
+            setRequestProperty("Content-Type", "multipart/form-data; boundary=$boundary")
+            setRequestProperty("User-Agent", UA)
+        }
+        try {
+            conn.outputStream.use { o ->
+                fun field(name: String, value: String) {
+                    o.write("--$boundary\r\nContent-Disposition: form-data; name=\"$name\"\r\n\r\n$value\r\n".toByteArray())
+                }
+                field("prompt", prompt.take(2000))
+                field("width", w.toString())
+                field("height", h.toString())
+                o.write("--$boundary\r\nContent-Disposition: form-data; name=\"input_image_0\"; filename=\"photo.jpg\"\r\nContent-Type: image/jpeg\r\n\r\n".toByteArray())
+                o.write(jpeg(scaleMax(photo, 512)))
+                o.write("\r\n--$boundary--\r\n".toByteArray())
+            }
+            if (conn.responseCode != 200) return null
+            val text = conn.inputStream.bufferedReader().use { it.readText() }
+            val b64 = JSONObject(text).optJSONObject("result")?.optString("image").orEmpty()
+            if (b64.isEmpty()) return null
+            val bytes = android.util.Base64.decode(b64, android.util.Base64.DEFAULT)
+            return BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+        } finally {
+            conn.disconnect()
+        }
+    }
+
+    /** Secours : Stable Diffusion img2img (plus ancien, mais gratuit aussi). */
+    private fun fetchImg2Img(prompt: String, photo: Bitmap, cf: Cf, strength: Double): Bitmap? {
+        val body = JSONObject()
+            .put("prompt", prompt.take(1500))
+            .put("image_b64", android.util.Base64.encodeToString(jpeg(scaleMax(photo, 512)), android.util.Base64.NO_WRAP))
+            .put("strength", strength)
+            .put("num_steps", 20)
+        val conn = (URL(cf.url("@cf/runwayml/stable-diffusion-v1-5-img2img")).openConnection() as HttpURLConnection).apply {
+            requestMethod = "POST"; doOutput = true
+            connectTimeout = 15_000; readTimeout = 120_000
+            setRequestProperty("Authorization", "Bearer ${cf.token.trim()}")
+            setRequestProperty("Content-Type", "application/json")
+            setRequestProperty("User-Agent", UA)
+        }
+        try {
+            conn.outputStream.use { it.write(body.toString().toByteArray()) }
+            if (conn.responseCode != 200) return null
+            if (conn.contentType?.startsWith("image") != true) return null
+            return conn.inputStream.use { BitmapFactory.decodeStream(it) }
+        } finally {
+            conn.disconnect()
+        }
+    }
+
+    /** Illustration à partir de la photo de l'utilisateur. En cas d'échec, la photo elle-même est utilisée. */
+    fun generateFromPhoto(photo: Bitmap, mode: PhotoMode, theme: String, styleName: String, key: String, cf: Cf?, venue: String, venueType: String): Result {
+        if (mode == PhotoMode.RAW) return Result(photo, "", null, "Ma photo")
+        if (cf == null || !cf.ok) return Result(photo, "", "NOTE:La retouche IA de photo demande Cloudflare (Réglages) : ta photo est utilisée telle quelle.", "Ma photo")
+        val (prompt, chosen) = buildEditPrompt(theme, styleName, key, cf, venue, venueType, mode)
+        val attempts = listOf<() -> Bitmap?>(
+            { fetchKlein(prompt, photo, cf, 768, 1344) },
+            { fetchKlein(prompt, photo, cf, 1024, 1024) },
+            { fetchImg2Img(prompt, photo, cf, if (mode == PhotoMode.TRANSFORM) 0.75 else 0.42) },
+        )
+        for (a in attempts) {
+            val b = try { a() } catch (e: Exception) { null }
+            if (b != null) return Result(b, prompt, null, chosen)
+        }
+        return Result(photo, prompt, "NOTE:Retouche IA indisponible pour le moment : ta photo est utilisée telle quelle. Réessaie avec « Autre image ».", "Ma photo")
+    }
 }

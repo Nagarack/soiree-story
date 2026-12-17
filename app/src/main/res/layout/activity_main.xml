@@ -158,6 +158,100 @@
                 </LinearLayout>
             </LinearLayout>
 
+            <!-- Carte : photo -->
+            <LinearLayout style="@style/Card">
+
+                <TextView style="@style/CardTitle" android:text="📷  Photo (optionnel)" />
+
+                <TextView
+                    android:id="@+id/tvPhotoHint"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="10dp"
+                    android:text="Pars d'une photo (le lieu, tes amis, une ancienne soirée…) : l'IA la transforme selon ton thème."
+                    android:textColor="@color/muted"
+                    android:textSize="13sp" />
+
+                <LinearLayout
+                    android:id="@+id/photoButtons"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal">
+
+                    <Button
+                        android:id="@+id/btnPhotoPick"
+                        style="@style/BtnSecondary"
+                        android:layout_width="0dp"
+                        android:layout_marginEnd="8dp"
+                        android:layout_weight="1"
+                        android:text="🖼  Galerie" />
+
+                    <Button
+                        android:id="@+id/btnPhotoCamera"
+                        style="@style/BtnSecondary"
+                        android:layout_width="0dp"
+                        android:layout_weight="1"
+                        android:text="📸  Prendre" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:id="@+id/photoBox"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:visibility="gone">
+
+                    <ImageView
+                        android:id="@+id/ivPhoto"
+                        android:layout_width="72dp"
+                        android:layout_height="96dp"
+                        android:background="@drawable/field"
+                        android:contentDescription="Photo choisie"
+                        android:scaleType="centerCrop" />
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="12dp"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
+
+                        <Spinner
+                            android:id="@+id/spPhotoMode"
+                            style="@style/Field"
+                            android:layout_marginBottom="8dp"
+                            android:paddingStart="4dp"
+                            android:popupBackground="@color/card" />
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="horizontal">
+
+                            <Button
+                                android:id="@+id/btnPhotoChange"
+                                style="@style/BtnSecondary"
+                                android:layout_width="0dp"
+                                android:layout_height="44dp"
+                                android:layout_marginEnd="8dp"
+                                android:layout_weight="1"
+                                android:text="Changer"
+                                android:textSize="14sp" />
+
+                            <Button
+                                android:id="@+id/btnPhotoRemove"
+                                style="@style/BtnSecondary"
+                                android:layout_width="0dp"
+                                android:layout_height="44dp"
+                                android:layout_weight="1"
+                                android:text="✕ Retirer"
+                                android:textSize="14sp" />
+                        </LinearLayout>
+                    </LinearLayout>
+                </LinearLayout>
+            </LinearLayout>
+
             <!-- Carte : quand et où -->
             <LinearLayout style="@style/Card">
 

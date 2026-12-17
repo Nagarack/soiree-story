@@ -7,6 +7,7 @@ import android.graphics.Bitmap
 import android.os.Bundle
 import android.view.View
 import android.widget.Button
+import android.widget.ImageView
 import android.widget.EditText
 import android.widget.TextView
 import java.util.Calendar
@@ -33,6 +34,13 @@ class MainActivity : ShareActivity() {
     private var dateSet = false
     private var timeSet = false
     private var editingId: Long? = null
+
+    // Photo de départ (optionnelle)
+    @Volatile private var photo: Bitmap? = null
+    private var photoId = ""
+    private var photoMode = ImageGen.PhotoMode.TRANSFORM
+    private val reqPick = 61
+    private val reqCamera = 62
     private var cancelled = false
 
     /** Copie des champs prise au moment de générer (lue depuis un autre fil). */
@@ -70,6 +78,7 @@ class MainActivity : ShareActivity() {
             val uri = android.net.Uri.parse("https://www.google.com/maps/search/?api=1&query=" + java.net.URLEncoder.encode(q, "UTF-8"))
             try { startActivity(Intent(Intent.ACTION_VIEW, uri)) } catch (e: Exception) { toast("Impossible d'ouvrir Maps") }
         }
+        setupPhoto()
         findViewById<Button>(R.id.btnVoice).setOnClickListener { startVoice() }
         tvDate.setOnClickListener { pickDate() }
         tvTime.setOnClickListener { pickTime() }
@@ -141,6 +150,10 @@ class MainActivity : ShareActivity() {
         cancelled = ev.cancelled
         findViewById<android.widget.CheckBox>(R.id.cbCancelled).isChecked = ev.cancelled
         findViewById<View>(R.id.cardStatus).visibility = View.VISIBLE
+        EventStore.loadPhoto(this, ev.id)?.let { (b, m) ->
+            setPhoto(b, ImageGen.PhotoMode.from(m))
+            photoId = prefs.getString("photoid_${ev.id}", photoId).orEmpty()
+        }
         val bg = EventStore.loadBackground(this, ev.id)
         restoreImages(EventStore.loadPoster(this, ev.id), bg?.first, bg?.second)
     }
@@ -177,6 +190,84 @@ class MainActivity : ShareActivity() {
     }
 
     // ------------------------------------------------------------------
+    //  Photo : galerie ou appareil photo, puis l'IA la retravaille
+    // ------------------------------------------------------------------
+
+    private fun setupPhoto() {
+        val sp = findViewById<android.widget.Spinner>(R.id.spPhotoMode)
+        val modes = ImageGen.PhotoMode.values()
+        sp.adapter = android.widget.ArrayAdapter(this, android.R.layout.simple_spinner_item, modes.map { it.label }).apply {
+            setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
+        }
+        photoMode = ImageGen.PhotoMode.from(prefs.getString("photo_mode", null))
+        sp.setSelection(modes.indexOf(photoMode))
+        sp.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(p: android.widget.AdapterView<*>?, v: View?, pos: Int, id: Long) {
+                photoMode = modes[pos]; prefs.edit().putString("photo_mode", photoMode.name).apply()
+            }
+            override fun onNothingSelected(p: android.widget.AdapterView<*>?) {}
+        }
+        val pick = View.OnClickListener { pickPhoto() }
+        findViewById<Button>(R.id.btnPhotoPick).setOnClickListener(pick)
+        findViewById<Button>(R.id.btnPhotoChange).setOnClickListener(pick)
+        findViewById<Button>(R.id.btnPhotoCamera).setOnClickListener { takePhoto() }
+        findViewById<Button>(R.id.btnPhotoRemove).setOnClickListener { setPhoto(null) }
+    }
+
+    private fun setPhoto(b: Bitmap?, mode: ImageGen.PhotoMode? = null) {
+        photo = b
+        photoId = if (b == null) "" else System.currentTimeMillis().toString()
+        if (mode != null) {
+            photoMode = mode
+            findViewById<android.widget.Spinner>(R.id.spPhotoMode).setSelection(ImageGen.PhotoMode.values().indexOf(mode))
+        }
+        findViewById<ImageView>(R.id.ivPhoto).setImageBitmap(b)
+        findViewById<View>(R.id.photoBox).visibility = if (b == null) View.GONE else View.VISIBLE
+        findViewById<View>(R.id.photoButtons).visibility = if (b == null) View.VISIBLE else View.GONE
+    }
+
+    private fun pickPhoto() {
+        val i = if (android.os.Build.VERSION.SDK_INT >= 33) Intent(android.provider.MediaStore.ACTION_PICK_IMAGES)
+                else Intent(Intent.ACTION_GET_CONTENT).apply { type = "image/*"; addCategory(Intent.CATEGORY_OPENABLE) }
+        try { @Suppress("DEPRECATION") startActivityForResult(i, reqPick) } catch (e: Exception) { toast("Impossible d'ouvrir la galerie") }
+    }
+
+    private fun cameraFile() = java.io.File(java.io.File(cacheDir, "camera").apply { mkdirs() }, "photo.jpg")
+
+    private fun takePhoto() {
+        val f = cameraFile(); f.delete()
+        val uri = androidx.core.content.FileProvider.getUriForFile(this, "$packageName.fileprovider", f)
+        val i = Intent(android.provider.MediaStore.ACTION_IMAGE_CAPTURE).apply {
+            putExtra(android.provider.MediaStore.EXTRA_OUTPUT, uri)
+            addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        try { @Suppress("DEPRECATION") startActivityForResult(i, reqCamera) } catch (e: Exception) { toast("Aucune appli appareil photo trouvée") }
+    }
+
+    /** Lit une image (réduite, et remise à l'endroit selon l'orientation EXIF). */
+    private fun readPhoto(open: () -> java.io.InputStream?): Bitmap? = try {
+        val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        open()?.use { android.graphics.BitmapFactory.decodeStream(it, null, bounds) }
+        var sample = 1
+        while (maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= 1600) sample *= 2
+        val bmp = open()?.use { android.graphics.BitmapFactory.decodeStream(it, null, android.graphics.BitmapFactory.Options().apply { inSampleSize = sample }) }
+        val rot = try {
+            open()?.use {
+                when (android.media.ExifInterface(it).getAttributeInt(android.media.ExifInterface.TAG_ORIENTATION, 1)) {
+                    android.media.ExifInterface.ORIENTATION_ROTATE_90 -> 90f
+                    android.media.ExifInterface.ORIENTATION_ROTATE_180 -> 180f
+                    android.media.ExifInterface.ORIENTATION_ROTATE_270 -> 270f
+                    else -> 0f
+                }
+            } ?: 0f
+        } catch (e: Exception) { 0f }
+        if (bmp != null && rot != 0f) {
+            val m = android.graphics.Matrix().apply { postRotate(rot) }
+            Bitmap.createBitmap(bmp, 0, 0, bmp.width, bmp.height, m, true)
+        } else bmp
+    } catch (e: Exception) { null }
+
+    // ------------------------------------------------------------------
     //  Dictée vocale -> l'IA remplit les champs
     // ------------------------------------------------------------------
 
@@ -201,6 +292,20 @@ class MainActivity : ShareActivity() {
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         @Suppress("DEPRECATION")
         super.onActivityResult(requestCode, resultCode, data)
+        if (resultCode == RESULT_OK && (requestCode == reqPick || requestCode == reqCamera)) {
+            val uri = if (requestCode == reqPick) data?.data else null
+            kotlin.concurrent.thread {
+                val b = if (uri != null) readPhoto { contentResolver.openInputStream(uri) }
+                        else readPhoto { cameraFile().takeIf { it.exists() }?.inputStream() }
+                main.post {
+                    if (b == null) toast("Impossible de lire cette photo") else {
+                        setPhoto(b)
+                        toast("Photo ajoutée ✔ Appuie sur « Générer »")
+                    }
+                }
+            }
+            return
+        }
         if (requestCode != reqVoice || resultCode != RESULT_OK) return
         val text = data?.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.trim()
         if (text.isNullOrEmpty()) { toast("Je n'ai rien entendu, réessaie"); return }
@@ -313,6 +418,9 @@ class MainActivity : ShareActivity() {
      * Chaque image générée ajoute (ou met à jour) la soirée dans l'agenda,
      * avec son affiche et son illustration.
      */
+    override fun photoInput(): Pair<Bitmap, ImageGen.PhotoMode>? = photo?.let { it to photoMode }
+    override fun photoKey(): String = if (photo == null) "" else photoId + photoMode.name
+
     override fun decorate(poster: Bitmap): Bitmap =
         if (cancelled) PosterRenderer.stampCancelled(poster) else poster
 
@@ -333,7 +441,12 @@ class MainActivity : ShareActivity() {
         findViewById<View>(R.id.cardStatus).visibility = View.VISIBLE
         val (bg, key) = currentBackground()
         val ctx = applicationContext
-        kotlin.concurrent.thread { EventStore.saveImages(ctx, id, poster, bg, key) }
+        val ph = photo; val pm = photoMode.name
+        prefs.edit().putString("photoid_$id", photoId).apply()
+        kotlin.concurrent.thread {
+            EventStore.saveImages(ctx, id, poster, bg, key)
+            EventStore.savePhoto(ctx, id, ph, pm)
+        }
         findViewById<TextView>(R.id.tvSub).text = "Dans ton agenda · " + Fmt.longDate(cal.timeInMillis)
         if (isNew) toast("Ajoutée à l'agenda ✔")
     }

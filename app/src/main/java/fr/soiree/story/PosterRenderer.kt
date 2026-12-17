@@ -124,27 +124,27 @@ object PosterRenderer {
             return pal.accent
         }
         val ratio = background.width.toFloat() / background.height
-        if (ratio < 0.75f) {
+        val fitH = W / ratio // hauteur de l'image si on la cale sur la largeur
+        if (ratio < 0.62f || fitH >= H) {
             // Image déjà verticale : recadrage "cover"
             drawCover(c, background)
         } else {
-            // Image carrée (Cloudflare) : fond flouté + image nette au centre, bords fondus
-            val tiny = Bitmap.createScaledBitmap(background, 18, 18, true)
+            // Image carrée ou photo : fond flouté + image nette au centre, bords fondus
+            val tiny = Bitmap.createScaledBitmap(background, 18, (18 / ratio).toInt().coerceAtLeast(1), true)
             drawCover(c, tiny)
             if (tiny != background) tiny.recycle()
             c.drawRect(0f, 0f, W.toFloat(), H.toFloat(), Paint().apply { color = 0x33000000 })
-            val size = W
-            val top = (H - size) / 2f
-            val layer = c.saveLayer(0f, top, W.toFloat(), top + size, null)
+            val top = (H - fitH) / 2f
+            val layer = c.saveLayer(0f, top, W.toFloat(), top + fitH, null)
             c.drawBitmap(background, Rect(0, 0, background.width, background.height),
-                RectF(0f, top, W.toFloat(), top + size), Paint(Paint.FILTER_BITMAP_FLAG))
+                RectF(0f, top, W.toFloat(), top + fitH), Paint(Paint.FILTER_BITMAP_FLAG))
             val mask = Paint().apply {
                 xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.DST_IN)
-                shader = LinearGradient(0f, top, 0f, top + size,
+                shader = LinearGradient(0f, top, 0f, top + fitH,
                     intArrayOf(0x00000000, 0xFF000000.toInt(), 0xFF000000.toInt(), 0x00000000),
-                    floatArrayOf(0f, 0.18f, 0.82f, 1f), Shader.TileMode.CLAMP)
+                    floatArrayOf(0f, 0.15f, 0.85f, 1f), Shader.TileMode.CLAMP)
             }
-            c.drawRect(0f, top, W.toFloat(), top + size, mask)
+            c.drawRect(0f, top, W.toFloat(), top + fitH, mask)
             c.restoreToCount(layer)
         }
         return accentFrom(background, pal.accent)
@@ -308,6 +308,7 @@ object PosterRenderer {
     fun renderAgenda(
         theme: String, month: String, year: Int, items: List<AgendaItem>, background: Bitmap?, seed: Int,
         look: AgendaLook = AgendaLook.AI, monthIndex: Int = 0, posters: List<Bitmap> = emptyList(),
+        kicker: String = "AGENDA DES SOIRÉES · $year",
     ): Bitmap {
         val out = Bitmap.createBitmap(W, H, Bitmap.Config.ARGB_8888)
         val c = Canvas(out)
@@ -342,7 +343,7 @@ object PosterRenderer {
 
         val textW = (W - 2 * MARGIN).toInt()
         var y = 250f
-        c.drawText("AGENDA DES SOIRÉES · $year", MARGIN, y, kickerPaint(accent).apply { if (!shadow) clearShadowLayer() })
+        c.drawText(kicker, MARGIN, y, kickerPaint(accent).apply { if (!shadow) clearShadowLayer() })
         y += 24f
         val monthLayout = fitText(month.uppercase(FR), titlePaint().apply { color = ink; if (!shadow) clearShadowLayer() }, textW, maxSize = 220f, minSize = 90f, maxHeight = 250, maxLines = 1)
         c.save(); c.translate(MARGIN, y); monthLayout.draw(c); c.restore()

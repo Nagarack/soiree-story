@@ -20,7 +20,47 @@ class AgendaActivity : ShareActivity() {
     private lateinit var tvEmpty: TextView
     private lateinit var etTheme: EditText
 
-    private val month: Calendar = Calendar.getInstance().apply { set(Calendar.DAY_OF_MONTH, 1) }
+    /** Début de la période affichée (1er du mois, ou lundi de la semaine). */
+    private val month: Calendar = Calendar.getInstance()
+    private var weekly = false
+    @Volatile private var snapKicker = ""
+
+    private fun alignPeriod() {
+        month.set(Calendar.HOUR_OF_DAY, 0); month.set(Calendar.MINUTE, 0)
+        month.set(Calendar.SECOND, 0); month.set(Calendar.MILLISECOND, 0)
+        if (weekly) {
+            month.firstDayOfWeek = Calendar.MONDAY
+            val dow = (month.get(Calendar.DAY_OF_WEEK) + 5) % 7 // lundi = 0
+            month.add(Calendar.DAY_OF_MONTH, -dow)
+        } else month.set(Calendar.DAY_OF_MONTH, 1)
+    }
+
+    private fun periodEnd(): Long = (month.clone() as Calendar).apply {
+        if (weekly) add(Calendar.DAY_OF_MONTH, 7) else add(Calendar.MONTH, 1)
+    }.timeInMillis
+
+    /** « 14 – 20 déc. » ou « 28 déc. – 3 janv. » */
+    private fun weekLabel(): String {
+        val end = (month.clone() as Calendar).apply { add(Calendar.DAY_OF_MONTH, 6) }
+        val fr = Locale.FRENCH
+        val sameMonth = end.get(Calendar.MONTH) == month.get(Calendar.MONTH)
+        val a = if (sameMonth) java.text.SimpleDateFormat("d", fr).format(month.time)
+                else java.text.SimpleDateFormat("d MMM", fr).format(month.time)
+        val b = java.text.SimpleDateFormat("d MMM", fr).format(end.time)
+        return "$a – $b"
+    }
+
+    private fun setMode(w: Boolean) {
+        weekly = w
+        prefs.edit().putBoolean("agenda_weekly", w).apply()
+        month.timeInMillis = System.currentTimeMillis()
+        alignPeriod()
+        val on = 0xFFFFFFFF.toInt(); val off = 0xFFA99BBC.toInt()
+        findViewById<Button>(R.id.btnModeWeek).apply { setTextColor(if (w) on else off); setBackgroundResource(if (w) R.drawable.btn_primary else android.R.color.transparent) }
+        findViewById<Button>(R.id.btnModeMonth).apply { setTextColor(if (!w) on else off); setBackgroundResource(if (!w) R.drawable.btn_primary else android.R.color.transparent) }
+        findViewById<TextView>(R.id.tvStoryTitle).text = if (w) "🗓  Story « Agenda de la semaine »" else "🗓  Story « Agenda du mois »"
+        refresh()
+    }
 
     @Volatile private var snapshot: List<AgendaItem> = emptyList()
     @Volatile private var snapTheme = ""
@@ -49,8 +89,11 @@ class AgendaActivity : ShareActivity() {
 
         findViewById<Button>(R.id.btnBack).setOnClickListener { finish() }
         findViewById<Button>(R.id.btnSettings).setOnClickListener { openSettings() }
-        findViewById<Button>(R.id.btnPrev).setOnClickListener { month.add(Calendar.MONTH, -1); refresh() }
-        findViewById<Button>(R.id.btnNext).setOnClickListener { month.add(Calendar.MONTH, 1); refresh() }
+        findViewById<Button>(R.id.btnPrev).setOnClickListener { if (weekly) month.add(Calendar.DAY_OF_MONTH, -7) else month.add(Calendar.MONTH, -1); refresh() }
+        findViewById<Button>(R.id.btnNext).setOnClickListener { if (weekly) month.add(Calendar.DAY_OF_MONTH, 7) else month.add(Calendar.MONTH, 1); refresh() }
+        findViewById<Button>(R.id.btnModeWeek).setOnClickListener { if (!weekly) setMode(true) }
+        findViewById<Button>(R.id.btnModeMonth).setOnClickListener { if (weekly) setMode(false) }
+        setMode(prefs.getBoolean("agenda_weekly", false))
         findViewById<Button>(R.id.btnGenerate).text = "✨  Générer l'agenda"
         setupLook()
         findViewById<Button>(R.id.btnAddEvent).setOnClickListener {
@@ -85,10 +128,10 @@ class AgendaActivity : ShareActivity() {
         refresh()
     }
 
-    private fun events() = EventStore.ofMonth(this, month.get(Calendar.YEAR), month.get(Calendar.MONTH))
+    private fun events() = EventStore.ofRange(this, month.timeInMillis, periodEnd())
 
     private fun refresh() {
-        tvMonth.text = Fmt.month(month) + " " + month.get(Calendar.YEAR)
+        tvMonth.text = if (weekly) "Semaine du " + weekLabel() else Fmt.month(month) + " " + month.get(Calendar.YEAR)
         llEvents.removeAllViews()
         val list = events()
         findViewById<TextView>(R.id.tvCount).text = when (list.size) {
@@ -246,15 +289,15 @@ class AgendaActivity : ShareActivity() {
     override fun prepare(): Boolean {
         val list = events()
         if (list.isEmpty()) {
-            toast("Aucune soirée en ${Fmt.month(month).lowercase(Locale.FRENCH)} : ajoute d'abord des soirées")
+            toast(if (weekly) "Aucune soirée cette semaine : ajoute d'abord des soirées" else "Aucune soirée en ${Fmt.month(month).lowercase(Locale.FRENCH)} : ajoute d'abord des soirées")
             return false
         }
-        val monthName = Fmt.month(month)
+        val monthName = if (weekly) weekLabel() else Fmt.month(month)
         val typed = etTheme.text.toString().trim()
         prefs.edit().putString("agenda_theme", typed).apply()
         // Sans thème saisi, on s'inspire des thèmes des soirées du mois
         snapTheme = typed.ifBlank {
-            "programme des soirées de ${monthName.lowercase(Locale.FRENCH)} : " +
+            (if (weekly) "programme des soirées de la semaine : " else "programme des soirées de ${monthName.lowercase(Locale.FRENCH)} : ") +
                 list.map { it.theme }.distinct().take(4).joinToString(", ")
         }
         snapVenue = list.groupingBy { it.place.trim() }.eachCount().maxByOrNull { it.value }?.key.orEmpty()
@@ -262,6 +305,7 @@ class AgendaActivity : ShareActivity() {
         snapMonthIndex = month.get(Calendar.MONTH)
         snapIds = list.map { it.id }
         snapYear = month.get(Calendar.YEAR)
+        snapKicker = if (weekly) "AGENDA DE LA SEMAINE · $snapYear" else "AGENDA DES SOIRÉES · $snapYear"
         snapshot = list.map {
             AgendaItem(
                 dayAbbr = Fmt.dayAbbr(it.time),
@@ -281,6 +325,6 @@ class AgendaActivity : ShareActivity() {
 
     override fun renderPoster(bg: Bitmap?, seed: Int): Bitmap {
         val posters = if (look == AgendaLook.MOSAIC) snapIds.mapNotNull { EventStore.loadPoster(this, it, maxWidth = 270) } else emptyList()
-        return PosterRenderer.renderAgenda(snapTheme, snapMonth, snapYear, snapshot, bg, seed, look, snapMonthIndex, posters)
+        return PosterRenderer.renderAgenda(snapTheme, snapMonth, snapYear, snapshot, bg, seed, look, snapMonthIndex, posters, snapKicker)
     }
 }

@@ -73,6 +73,10 @@ abstract class ShareActivity : Activity() {
     protected open fun imageVenue(): Pair<String, String> = "" to ""
     /** false = fond dessiné par l'appli, sans image IA (looks classiques de l'agenda). */
     protected open fun wantsAiImage(): Boolean = true
+    /** Photo fournie par l'utilisateur (et ce que l'IA doit en faire), ou null. */
+    protected open fun photoInput(): Pair<Bitmap, ImageGen.PhotoMode>? = null
+    /** Identifiant de la photo + mode, pour savoir quand refaire l'illustration. */
+    protected open fun photoKey(): String = ""
     /** Retouche l'affiche avant affichage/partage (ex. bandeau « Soirée annulée »). L'original enregistré n'est pas modifié. */
     protected open fun decorate(poster: Bitmap): Bitmap = poster
     private var lastRaw: Bitmap? = null
@@ -126,7 +130,7 @@ abstract class ShareActivity : Activity() {
     }
 
     private fun style(): String = spStyle.selectedItem?.toString() ?: ImageGen.STYLES.keys.first()
-    private fun currentKey(): String = imageTheme() + "|" + imageVenue().first + "|" + style() + "|" + polKey().hashCode() + "|" + model() + "|" + cf().hashCode()
+    private fun currentKey(): String = imageTheme() + "|" + imageVenue().first + "|" + style() + "|" + photoKey() + "|" + polKey().hashCode() + "|" + model() + "|" + cf().hashCode()
     protected fun polKey(): String = Keys.polKey(this)
     private fun model(): String = prefs.getString("pol_model", "flux")?.trim().orEmpty().ifBlank { "flux" }
     protected fun cf() = ImageGen.Cf(Keys.cfAccount(this), Keys.cfToken(this))
@@ -149,18 +153,25 @@ abstract class ShareActivity : Activity() {
         val theme = imageTheme()
         val st = style()
         val (venue, venueType) = imageVenue()
+        val ph = photoInput()
 
         busy = true
         previewBox.visibility = View.VISIBLE
         progress.visibility = View.VISIBLE
         btnGenerate.isEnabled = false
-        tvStatus.text = if (fetch) "L'IA imagine « $theme »… (20 à 60 s)" else "Mise en page…"
+        tvStatus.text = when {
+            !fetch -> "Mise en page…"
+            ph != null && ph.second == ImageGen.PhotoMode.RAW -> "Mise en page de ta photo…"
+            ph != null -> "L'IA retravaille ta photo pour « $theme »… (20 à 60 s)"
+            else -> "L'IA imagine « $theme »… (20 à 60 s)"
+        }
         if (!ai) progress.visibility = View.GONE
 
         val s = seed
         thread {
             if (fetch) {
-                val r = ImageGen.generate(theme, st, s, polKey(), model(), agendaMode, cf(), venue, venueType)
+                val r = if (ph != null) ImageGen.generateFromPhoto(ph.first, ph.second, theme, st, polKey(), cf(), venue, venueType)
+                        else ImageGen.generate(theme, st, s, polKey(), model(), agendaMode, cf(), venue, venueType)
                 background = r.bitmap
                 lastError = r.error
                 lastStyle = r.style
@@ -182,6 +193,9 @@ abstract class ShareActivity : Activity() {
                 val err = lastError
                 tvStatus.text = when {
                     !ai -> "Agenda prêt ✔ Touche l'image pour l'aperçu plein écran."
+                    err != null && err.startsWith("NOTE:") -> err.removePrefix("NOTE:")
+                    ph != null && ph.second == ImageGen.PhotoMode.RAW -> "Affiche prête avec ta photo ✔ Touche-la pour l'aperçu plein écran."
+                    ph != null -> "Photo retravaillée par l'IA ✔ Style : $lastStyle. Pas convaincu ? « Autre image »."
                     err != null && err.startsWith("FREE:") -> "Style : $lastStyle. Image en basse définition : ${err.removePrefix("FREE:")}."
                     background == null -> "Image IA indisponible : ${(err ?: "erreur").substringAfter("] ")}. Fond graphique utilisé. " + (if (cf().ok) "Réessaie avec « Générer »." else "Configure Cloudflare (gratuit) dans ⚙ pour des images fiables.")
                     polKey().isEmpty() && !cf().ok -> "Style : $lastStyle. Image en basse définition (mode gratuit sans clé). Ajoute Cloudflare (gratuit) dans ⚙ pour de meilleures images."

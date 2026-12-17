@@ -80,6 +80,10 @@ object EventStore {
         }
     }
 
+    /** Les soirées entre start (inclus) et end (exclu), en millisecondes. */
+    fun ofRange(ctx: Context, start: Long, end: Long): List<SavedEvent> =
+        all(ctx).filter { it.time in start until end }
+
     /** Ajoute ou remplace (même id). */
     fun save(ctx: Context, e: SavedEvent) {
         val list = all(ctx).filter { it.id != e.id } + e
@@ -94,6 +98,7 @@ object EventStore {
     fun delete(ctx: Context, id: Long) {
         write(ctx, all(ctx).filter { it.id != id })
         posterFile(ctx, id).delete()
+        photoFile(ctx, id).delete()
         bgFile(ctx, id).delete()
         prefs(ctx).edit().remove("bgkey_$id").apply()
     }
@@ -116,6 +121,25 @@ object EventStore {
     }
 
     fun hasPoster(ctx: Context, id: Long) = posterFile(ctx, id).exists()
+
+    // ---- Photo de départ de la soirée (si l'utilisateur en a fourni une) ----
+    private fun photoFile(ctx: Context, id: Long) = java.io.File(dir(ctx), "${id}_photo.jpg")
+
+    fun savePhoto(ctx: Context, id: Long, photo: android.graphics.Bitmap?, mode: String) {
+        val f = photoFile(ctx, id)
+        if (photo == null) { f.delete(); prefs(ctx).edit().remove("photomode_$id").apply(); return }
+        try {
+            java.io.FileOutputStream(f).use { photo.compress(android.graphics.Bitmap.CompressFormat.JPEG, 92, it) }
+            prefs(ctx).edit().putString("photomode_$id", mode).apply()
+        } catch (e: Exception) { }
+    }
+
+    fun loadPhoto(ctx: Context, id: Long): Pair<android.graphics.Bitmap, String>? {
+        val f = photoFile(ctx, id)
+        if (!f.exists()) return null
+        val b = try { android.graphics.BitmapFactory.decodeFile(f.absolutePath) } catch (e: Exception) { null } ?: return null
+        return b to prefs(ctx).getString("photomode_$id", "TRANSFORM").orEmpty()
+    }
 
     /** Charge l'affiche (réduite si maxWidth est donné, pour les vignettes). */
     fun loadPoster(ctx: Context, id: Long, maxWidth: Int = 0): android.graphics.Bitmap? {
